@@ -1,0 +1,82 @@
+# RINQ database
+
+Postgres + [Drizzle ORM](https://orm.drizzle.team). The schema lives in `db/schema/`, one file per area. The diagrams are in [SCHEMA.md](SCHEMA.md), generated from the schema.
+
+## Run it
+
+```sh
+createdb rinq_dev                 # once; Postgres 16 locally
+cp .env.example .env              # DATABASE_URL=postgres://localhost:5432/rinq_dev
+pnpm install
+pnpm db:migrate                   # apply db/migrations
+pnpm db:seed                      # wipe and load Wissahickon + the Alex case (rinq_dev only)
+pnpm db:accept                    # run the acceptance queries
+pnpm db:studio                    # browse the data at https://local.drizzle.studio
+```
+
+Changing the schema:
+
+```sh
+# edit db/schema/*.ts, then
+pnpm db:generate --name <what_changed>   # writes a new SQL migration
+pnpm db:migrate
+pnpm db:diagram                          # refresh SCHEMA.md
+pnpm db:check                            # migrations consistent, SCHEMA.md current
+pnpm typecheck
+```
+
+`db:seed` truncates every table, so it refuses any database other than `rinq_dev`. To allow another, set `RINQ_DESTRUCTIVE_OK_DB`.
+
+## How it is modeled
+
+It follows the revised core in [doc 02](../docs/Wissahickon%20Rink%20modeling/02-generalized-model.md) plus the family model in [auth-and-families](../docs/platform/auth-and-families.md).
+
+| Area | Tables | Idea |
+| --- | --- | --- |
+| Tenancy | `organization` | The club is the tenant. Every table has `organization_id`. |
+| Who | `person`, `login_identity`, `household`, `household_member`, `guardianship`, `person_group`, `group_member`, `role_type`, `role_assignment`, `external_org` | One person, many hats. Groups (programs, teams, levels, committees) are the unit everything else targets. A role is scoped to a group or the whole club. |
+| Where | `facility`, `space_type`, `space`, `sport`, `season` | Spaces are typed and splittable: a half rink's parent is the full rink. |
+| When | `allocation_plan`, `allocation`, `allocation_owner`, `scheduled_session`, `session_eligible_group`, `session_participant`, `ice_trade` | The plan holds recurring blocks; blocks produce dated sessions. A session can be tentative until enough hosts and sign-ups. |
+| Buy and hold | `offering`, `price`, `entitlement` | One catalog. Every right (membership, pass, punch card, registration, guest pass, contract) is an entitlement. |
+| Money | `billing_account`, `charge`, `invoice`, `payment` | House account per household or outside org. Charges → monthly invoice → payment. |
+| Rules | `policy` | Each club's rules as versioned JSON settings. |
+
+Conventions:
+
+- Keys are uuids. Money is integer cents. Times are `timestamptz`; recurring times (`allocation.start_time`) are local to the organization's time zone.
+- Enums are used only for state machines (statuses, kinds the code branches on). Anything a club configures, such as role types, space types and sports, is a row.
+- "Exactly one of" relationships (an entitlement held by a person, household or org) are separate nullable foreign keys with a `num_nonnulls(...) = 1` check, so every reference is a real foreign key.
+- Some names avoid clashes with the auth library's tables (`user`, `session`, `account`): `scheduled_session`, `billing_account`. `person_group` avoids the reserved word `group`.
+
+## Acceptance: the Alex case
+
+`pnpm db:accept` checks that the schema can answer what the product needs, using doc 02's Alex. Alex is a member, front desk staff, a board member, a figure skater, plays Men's hockey and Old-Timers, and is a parent of Sam (Mites). Sam lives in two households, which split the Mites fee 50/50.
+
+- **My Week**: Alex's sessions plus Sam's, in one query, with contract ice excluded.
+- **One bill**: the Rivera house account for December by person. It includes Sam's half of Mites, Sam's hot chocolate and the guest fee for Chris, whom Alex nominated.
+- **Hats**: all 7 of Alex's roles and their scopes.
+
+## Deferred on purpose
+
+These are not modeled yet. Each fits onto the current core without reshaping it.
+
+- Assets, maintenance and work orders (Zamboni, compressors, ice depth readings)
+- Staff shifts and timesheets
+- Waivers, medical forms, certifications (SafeSport, USA Hockey registration)
+- Communications: messages, lists, marketing
+- Audit log and the allocation plan's change history
+- Ice contract terms (deposits, cancellation windows), beyond the hourly rate
+- Inventory for products, and point-of-sale devices
+- Games, opponents, officials and league standings
+- Lockers as a space, versus a locker rental entitlement
+- Auth tables (`user`, `session`, `account`, `verification`), which arrive with the auth library
+
+## Open questions
+
+1. **One entitlement table, or one per kind?** Now it's one table with nullable columns (`uses_remaining`, `waitlist_position`) and `details` JSON. That is simple, but punch cards and contracts may want their own tables.
+2. **Splittable spaces blocking each other.** Booking the full rink should block both halves, and booking a half should block the full rink. This is not enforced in the database yet. Options: an exclusion constraint on a "space footprint", or a check in the app.
+3. **More than one site per club in v1?** `facility` allows it. Nothing else assumes one site, but nothing has been tested with two.
+4. **One person across clubs.** A person row belongs to one organization. Someone who skates at two RINQ clubs would be two people with the same login. Is that acceptable?
+5. **`login_identity` versus the auth library's tables.** Keep our table as the link from a person to logins, or let the auth library's `user` table play that role?
+6. **Who pays for a split-household child?** Sam's registration has no single billing account. The seed posts one charge per household from `billing_share_bp`. Is a split like that set per child, or per charge?
+7. Open questions already in docs 01 and 02 (guest limits, aging enforcement, mediation rules) are stored as `policy` settings for now.
