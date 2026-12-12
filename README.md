@@ -29,6 +29,6 @@ The site opens on a development-only **log in as** page: pick a persona and you 
 The demo runs at https://rinq-demo.fly.dev (app `rinq-demo`, Postgres `rinq-demo-db`, region iad), built from the `Dockerfile` with `fly deploy`.
 
 - The whole site is behind one username and password, read from the `DEMO_USER` and `DEMO_PASSWORD` secrets. Visitors without the demo cookie land on the welcome screen (`app/welcome`, gate in `proxy.ts` and `lib/demo-gate.ts`). With either secret missing in production, the site answers 503. To try it locally, run `RINQ_DEMO_GATE=1 DEMO_USER=… DEMO_PASSWORD=… pnpm dev`.
-- The welcome photo is "Wissahickon Skating Club interior" by Peetlesnumber1, CC BY-SA 4.0, via Wikimedia Commons. Keep the credit line on the page.
+- The welcome screen cycles through candidate photos listed in `app/welcome/photos.ts` (`?photo=N` opens on one). The Wikimedia Commons photos need their credit line on screen; the club team photo came from the club.
 - "Log in as" is switched on with `RINQ_DEV_LOGIN=1`. The persona list comes from the `RINQ_PERSONAS` secret (the JSON in `data/private/personas.json`), so no private file goes into the image.
 - The database is a copy of the local import. To refresh it, dump `rinq_dev`, then restore it over a `fly proxy 15432:5432 -a rinq-demo-db` tunnel.
