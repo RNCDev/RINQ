@@ -1,0 +1,101 @@
+/** Read models for the signed-in person's home page. */
+import { sqlClient as sql } from "@/db/client";
+
+export type Hat = { role: string; tier: string | null; scope: string | null; scopeId: string | null };
+export async function hats(personId: string) {
+  return sql<Hat[]>`
+    select rt.name as role, rt.tier, g.name as scope, g.id as "scopeId"
+    from role_assignment ra
+    join role_type rt on rt.id = ra.role_type_id
+    left join person_group g on g.id = ra.scope_group_id
+    where ra.person_id = ${personId} and (ra.ends_on is null or ra.ends_on >= current_date)
+    order by case rt.tier when 'governance' then 0 when 'staff' then 1 when 'volunteer' then 2 else 3 end, rt.name, g.name`;
+}
+
+export type TeamSpot = { team: string; teamId: string; parent: string | null; jersey: string | null; position: string | null; rosterSize: number };
+export async function myTeams(personId: string) {
+  return sql<TeamSpot[]>`
+    select t.name as team, t.id as "teamId", pg.name as parent, gm.jersey_number as jersey, gm.position,
+      (select count(*)::int from group_member x where x.group_id = t.id) as "rosterSize"
+    from group_member gm
+    join person_group t on t.id = gm.group_id
+    left join person_group pg on pg.id = t.parent_group_id
+    where gm.person_id = ${personId} and t.kind in ('team', 'program', 'level')
+    order by pg.name nulls first, t.name`;
+}
+
+export type Kid = { id: string; name: string; age: number | null; teams: string | null; coGuardians: string | null };
+export async function kids(personId: string) {
+  return sql<Kid[]>`
+    select k.id, k.first_name || ' ' || k.last_name as name,
+      date_part('year', age(k.date_of_birth))::int as age,
+      (select string_agg(t.name, ' · ' order by t.name) from group_member gm join person_group t on t.id = gm.group_id where gm.person_id = k.id) as teams,
+      (select string_agg(o.first_name || ' ' || o.last_name, ', ') from guardianship g2 join person o on o.id = g2.guardian_person_id
+        where g2.minor_person_id = k.id and g2.guardian_person_id <> ${personId} and g2.ended_at is null) as "coGuardians"
+    from guardianship g
+    join person k on k.id = g.minor_person_id
+    where g.guardian_person_id = ${personId} and g.ended_at is null
+    order by k.date_of_birth nulls last`;
+}
+
+export type Account = { household: string; account: string; standing: string; balanceCents: number; members: number };
+export async function accounts(personId: string) {
+  return sql<Account[]>`
+    select h.name as household, ba.name as account, ba.standing::text,
+      ((select coalesce(sum(amount_cents), 0) from charge where billing_account_id = ba.id and status = 'posted')
+       - (select coalesce(sum(amount_cents), 0) from payment where billing_account_id = ba.id and status = 'succeeded'))::int as "balanceCents",
+      (select count(*)::int from household_member x where x.household_id = h.id) as members
+    from household_member hm
+    join household h on h.id = hm.household_id
+    join billing_account ba on ba.household_id = h.id
+    where hm.person_id = ${personId}`;
+}
+
+export type ManagedTeam = { team: string; teamId: string; roles: string; players: number; minors: number; withGuardian: number };
+export async function managedTeams(personId: string) {
+  return sql<ManagedTeam[]>`
+    select t.name as team, t.id as "teamId", string_agg(distinct rt.name, ', ') as roles,
+      (select count(*)::int from group_member gm where gm.group_id = t.id) as players,
+      (select count(*)::int from group_member gm join person p on p.id = gm.person_id
+        where gm.group_id = t.id and (p.date_of_birth > current_date - interval '18 years'
+          or exists (select 1 from guardianship g where g.minor_person_id = p.id))) as minors,
+      (select count(distinct gm.person_id)::int from group_member gm join guardianship g on g.minor_person_id = gm.person_id
+        where gm.group_id = t.id) as "withGuardian"
+    from role_assignment ra
+    join role_type rt on rt.id = ra.role_type_id
+    join person_group t on t.id = ra.scope_group_id
+    where ra.person_id = ${personId} and rt.key in ('team_manager', 'team_owner', 'program_head')
+    group by t.id, t.name
+    order by t.name`;
+}
+
+export type ClubStats = { people: number; minors: number; households: number; teams: number; rosterSpots: number };
+export async function clubStats(organizationId: string) {
+  const [row] = await sql<ClubStats[]>`
+    select
+      (select count(*)::int from person where organization_id = ${organizationId}) as people,
+      (select count(*)::int from person p where organization_id = ${organizationId} and (p.date_of_birth > current_date - interval '18 years'
+        or exists (select 1 from guardianship g where g.minor_person_id = p.id))) as minors,
+      (select count(*)::int from household where organization_id = ${organizationId}) as households,
+      (select count(*)::int from person_group where organization_id = ${organizationId} and kind = 'team') as teams,
+      (select count(*)::int from group_member where organization_id = ${organizationId}) as "rosterSpots"`;
+  return row;
+}
+
+export type Division = { name: string; teams: number; players: number };
+export async function divisions(organizationId: string) {
+  return sql<Division[]>`
+    select coalesce(p.name, 'Other') as name, count(distinct t.id)::int as teams, count(gm.id)::int as players
+    from person_group t
+    left join person_group p on p.id = t.parent_group_id
+    left join group_member gm on gm.group_id = t.id
+    left join person m on m.id = gm.person_id
+    where t.organization_id = ${organizationId} and t.kind in ('team', 'program') and t.parent_group_id is not null
+    group by p.name
+    order by avg(date_part('year', age(m.date_of_birth))) nulls last, p.name`;
+}
+
+export async function organizationName(organizationId: string) {
+  const [row] = await sql<{ name: string }[]>`select name from organization where id = ${organizationId}`;
+  return row?.name ?? "";
+}

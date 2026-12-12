@@ -31,3 +31,7 @@ npm-debug.log*
 
 # Real club exports (personal data). Never commit.
 data/private/
+
+# Next.js
+next-env.d.ts
+*.tsbuildinfo

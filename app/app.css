@@ -1,0 +1,22 @@
+/* App layout on top of the Rink Light design system (design/system). */
+.page { max-width: 1280px; margin: 0 auto; padding: var(--space-6) var(--space-6) var(--space-8); }
+.page__head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-5); margin-bottom: var(--space-6); }
+.page__eyebrow { margin-bottom: var(--space-2); }
+.grid { display: grid; gap: var(--space-5); }
+.grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.section { margin-top: var(--space-6); }
+.section > .rq-label { display: block; margin-bottom: var(--space-3); }
+.muted { color: var(--ink-muted); }
+.stat { font: 400 40px/44px var(--font-display); letter-spacing: -0.02em; }
+.persona { text-align: left; width: 100%; cursor: pointer; font: inherit; color: inherit; gap: var(--space-3); }
+.persona:hover { border-color: var(--line-strong); }
+.persona:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.persona[disabled] { cursor: not-allowed; }
+.appbar-right { display: flex; align-items: center; gap: var(--space-3); }
+.appbar-right form { margin: 0; }
+.appbar-switch { color: var(--on-nav-muted); font-size: 13px; text-decoration: none; }
+.appbar-switch:hover { color: var(--on-nav); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.empty { color: var(--ink-muted); font-size: 13px; }
+.grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }

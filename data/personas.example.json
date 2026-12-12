@@ -1,0 +1,5 @@
+[
+  { "firstName": "Pat", "lastName": "Okafor", "label": "Program head", "blurb": "Runs Old-Timers, sits on the board." },
+  { "firstName": "Alex", "lastName": "Rivera", "label": "Member with many hats", "blurb": "Front desk, board, plays hockey, figure skates, parent of Sam." },
+  { "firstName": "Jordan", "lastName": "Kim", "label": "Co-parent", "blurb": "Shares Sam with Alex across two households." }
+]

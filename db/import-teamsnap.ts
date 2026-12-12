@@ -194,7 +194,7 @@ async function main() {
       const cEmail = emails(row.raw[`Contact ${n} Email`])[0];
       const cPhone = phone(row.raw[`Contact ${n} Phone`]);
       const parts = name.split(" ");
-      if (parts[0].toLowerCase() === kid.first.toLowerCase()) {
+      if (firstGroup(parts[0]) === firstGroup(kid.first)) {
         // The teen's own contact details.
         addEmail(kid, cEmail);
         kid.phone ??= cPhone;

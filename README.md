@@ -1,3 +1,25 @@
 # RINQ
 
 The best rink software for operators and guests
+
+## Run it locally
+
+Needs Node 20+, pnpm and Postgres 16. See [db/README.md](db/README.md) for the database.
+
+```sh
+pnpm install
+createdb rinq_dev && cp .env.example .env
+pnpm db:migrate
+pnpm db:seed        # demo data (Alex, Pat, Jordan)
+# or: pnpm db:import  # the real TeamSnap export, local only (data/private/)
+pnpm dev            # http://localhost:3000
+```
+
+The site opens on a development-only **log in as** page: pick a persona and you see the club as them. The personas come from `data/private/personas.json` if it exists (real people, git-ignored, for use with `db:import`), otherwise from `data/personas.example.json` (the demo seed). There are no passwords; real sign-in will use Better Auth. Log in as is switched off in production unless `RINQ_DEV_LOGIN=1` is set.
+
+| Path | What |
+| --- | --- |
+| `app/` | Next.js App Router pages |
+| `lib/` | Session, personas and read queries |
+| `db/` | Drizzle schema, migrations, seed, import, diagrams |
+| `design/` | The Rink Light design system (the app imports its CSS) |

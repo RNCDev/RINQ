@@ -5,7 +5,9 @@ import * as schema from "./schema";
 
 export const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://localhost:5432/rinq_dev";
 
-export const sqlClient = postgres(DATABASE_URL, { max: 5, onnotice: () => {} });
+// One pool per process, kept across Next.js hot reloads in dev.
+const g = globalThis as unknown as { __rinqSql?: ReturnType<typeof postgres> };
+export const sqlClient = (g.__rinqSql ??= postgres(DATABASE_URL, { max: 5, onnotice: () => {} }));
 export const db = drizzle(sqlClient, { schema, casing: "snake_case" });
 export { schema };
 
