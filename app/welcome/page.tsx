@@ -72,14 +72,10 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
     <main className="welcome">
       <HeroPhotos start={start} />
       <div className="welcome__body">
-        <div className="welcome__brand">
-          <span className="welcome__logo">RINQ</span>
-          <span className="welcome__for">for Wissahickon Skating Club</span>
-        </div>
         <div className="welcome__club">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="welcome__seal" src="/brand/wsc-seal.png" alt="Wissahickon Skating Club, established 1956" width={120} height={120} />
-          <p className="welcome__eyebrow">Chestnut Hill, Philadelphia</p>
+          <p className="welcome__place">Chestnut Hill, PA</p>
         </div>
         <EnterForm next={next} />
         {r && (

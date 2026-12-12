@@ -104,14 +104,9 @@ a { color: var(--link); }
 .welcome { position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden; background: var(--surface-nav); color: var(--on-nav); }
 .welcome__body { position: relative; z-index: 1; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; width: min(100%, 540px); padding: var(--space-7) var(--space-8) var(--space-8); display: flex; flex-direction: column; justify-content: center; gap: var(--space-6); pointer-events: none; }
 .welcome__body > * { pointer-events: auto; }
-.welcome__brand { display: flex; align-items: baseline; gap: var(--space-3); }
-.welcome__logo { font: 500 22px/1 var(--font-display); letter-spacing: 0.14em; }
-.welcome__for { font-size: 13px; color: var(--on-nav-muted); }
-.welcome__club { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
+.welcome__club { display: flex; align-items: center; gap: var(--space-5); }
+.welcome__place { margin: 0; font: 400 26px/32px var(--font-display); letter-spacing: -0.01em; color: var(--on-nav); }
 .welcome__seal { width: 120px; height: 120px; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35)); }
-.welcome__eyebrow { margin: 0; font: 500 11px/16px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--aurora); }
-.welcome__title { margin: 0; font: 400 40px/44px var(--font-display); letter-spacing: -0.02em; text-wrap: balance; }
-.welcome__sub { margin: var(--space-4) 0 0; font-size: 16px; line-height: 24px; color: var(--on-nav-muted); max-width: 440px; }
 .enter { gap: var(--space-4); color: var(--ink); box-shadow: var(--shadow-overlay); }
 .enter__title { margin: 0 0 var(--space-1); font: 500 20px/26px var(--font-display); }
 .enter .rq-field { min-width: 0; }
@@ -169,7 +164,8 @@ a { color: var(--link); }
   .hero__count { min-width: 0; padding: 0 var(--space-1); }
   .hero__label { display: none; }
   .welcome__body { min-height: 0; width: 100%; padding: var(--space-5) var(--space-5) var(--space-8); }
-  .welcome__title { font-size: 32px; line-height: 36px; }
+  .welcome__seal { width: 88px; height: 88px; }
+  .welcome__place { font-size: 22px; line-height: 28px; }
   .welcome__stats { gap: var(--space-4); }
   .welcome__stats dd { font-size: 22px; }
 }

@@ -59,11 +59,11 @@ export function HeroPhotos({ start }: { start: number }) {
           ))}
         </div>
         <p className="hero__credit">
-          {photo.credit ? (
+          {photo.credit?.license ? (
             <>Photo: <a href={photo.credit.source}>{photo.credit.author}</a>, <a href={photo.credit.licenseUrl}>{photo.credit.license}</a>, via Wikimedia Commons</>
-          ) : (
-            <>Photo: Wissahickon Skating Club</>
-          )}
+          ) : photo.credit ? (
+            <>Photo: <a href={photo.credit.source}>{photo.credit.author}</a></>
+          ) : null}
         </p>
       </div>
     </div>
