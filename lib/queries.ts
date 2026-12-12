@@ -24,10 +24,12 @@ export async function myTeams(personId: string) {
     order by pg.name nulls first, t.name`;
 }
 
-export type Kid = { id: string; name: string; age: number | null; teams: string | null; coGuardians: string | null };
+export type Kid = { id: string; firstName: string; name: string; age: number | null; teams: string | null; division: string | null; coGuardians: string | null };
 export async function kids(personId: string) {
   return sql<Kid[]>`
-    select k.id, k.first_name || ' ' || k.last_name as name,
+    select k.id, coalesce(k.preferred_name, k.first_name) as "firstName", k.first_name || ' ' || k.last_name as name,
+      (select pg.name from group_member gm join person_group t on t.id = gm.group_id join person_group pg on pg.id = t.parent_group_id
+        where gm.person_id = k.id and t.kind = 'team' order by t.name limit 1) as division,
       date_part('year', age(k.date_of_birth))::int as age,
       (select string_agg(t.name, ' · ' order by t.name) from group_member gm join person_group t on t.id = gm.group_id where gm.person_id = k.id) as teams,
       (select string_agg(o.first_name || ' ' || o.last_name, ', ') from guardianship g2 join person o on o.id = g2.guardian_person_id
@@ -98,4 +100,26 @@ export async function divisions(organizationId: string) {
 export async function organizationName(organizationId: string) {
   const [row] = await sql<{ name: string }[]>`select name from organization where id = ${organizationId}`;
   return row?.name ?? "";
+}
+
+/** Minors on a roster with no guardian on file: a gap club staff should close. */
+export async function minorsWithoutGuardian(organizationId: string) {
+  const [row] = await sql<{ n: number }[]>`
+    select count(distinct p.id)::int as n
+    from group_member gm join person p on p.id = gm.person_id
+    where gm.organization_id = ${organizationId}
+      and p.date_of_birth > current_date - interval '18 years'
+      and not exists (select 1 from guardianship g where g.minor_person_id = p.id and g.ended_at is null)`;
+  return row?.n ?? 0;
+}
+
+/** The people in your household(s), for the avatar stack. */
+export async function householdPeople(personId: string) {
+  return sql<{ id: string; firstName: string; lastName: string; relationship: string }[]>`
+    select distinct on (p.id) p.id, coalesce(p.preferred_name, p.first_name) as "firstName", p.last_name as "lastName", hm2.relationship::text as relationship
+    from household_member hm
+    join household_member hm2 on hm2.household_id = hm.household_id
+    join person p on p.id = hm2.person_id
+    where hm.person_id = ${personId}
+    order by p.id`;
 }

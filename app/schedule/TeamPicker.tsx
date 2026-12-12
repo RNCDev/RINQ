@@ -13,13 +13,12 @@ export function TeamPicker({ teams, value, week }: { teams: ScheduledTeam[]; val
   }
   return (
     <label className="rq-field teampicker">
-      <span className="rq-label">Team</span>
+      <span className="rq-field__label">Team</span>
       <select
         className="rq-input"
         value={value}
         onChange={(e) => router.push(`/schedule?${new URLSearchParams({ view: "team", week, team: e.target.value })}`)}
       >
-        <option value="all">Whole rink (every team)</option>
         {mine.length > 0 && (
           <optgroup label="Yours">
             {mine.map((t) => <option key={`m${t.id}`} value={t.id}>{t.name}</option>)}

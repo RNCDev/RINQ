@@ -18,7 +18,8 @@ export type CalSession = {
   signups: number;
   hosts: number;
   past: boolean;
-  /** My week only: why it is on your calendar ("you", a kid's first name, "manage"). */
+  startsAt: Date;
+  /** Your sessions only: why it is on your calendar: "you", "manage", or a kid's person id. */
   why: string[];
   mine: { participant: boolean; host: boolean };
 };
@@ -26,7 +27,7 @@ export type CalSession = {
 const tz = sql`(select timezone from organization where id = s.organization_id)`;
 
 const columns = sql`
-  s.id, s.title, s.status::text as status, a.kind::text as kind, sp.name as space,
+  s.id, s.title, s.starts_at as "startsAt", s.status::text as status, a.kind::text as kind, sp.name as space,
   s.cancelled_reason as "cancelledReason", s.min_hosts as "minHosts", s.min_signups as "minSignups",
   to_char(s.starts_at at time zone ${tz}, 'YYYY-MM-DD') as day,
   (extract(hour from s.starts_at at time zone ${tz}) * 60 + extract(minute from s.starts_at at time zone ${tz}))::int as "startMin",
@@ -38,18 +39,22 @@ const columns = sql`
   (select pg.name from session_eligible_group e join person_group g on g.id = e.group_id join person_group pg on pg.id = g.parent_group_id
     where e.session_id = s.id order by g.name limit 1) as division`;
 
-/** Local week [monday, monday + 7) as timestamptz bounds. */
-const inWeek = (monday: string, orgId: string) => sql`
+/** Local days [from, from + days) as timestamptz bounds. */
+const inRange = (from: string, days: number, orgId: string) => sql`
   s.organization_id = ${orgId}
-  and s.starts_at >= (${monday}::date)::timestamp at time zone (select timezone from organization where id = ${orgId})
-  and s.starts_at < (${monday}::date + 7)::timestamp at time zone (select timezone from organization where id = ${orgId})`;
+  and s.starts_at >= (${from}::date)::timestamp at time zone (select timezone from organization where id = ${orgId})
+  and s.starts_at < (${from}::date + ${days}::int)::timestamp at time zone (select timezone from organization where id = ${orgId})`;
+const inWeek = (monday: string, orgId: string) => inRange(monday, 7, orgId);
 
-export async function myWeek(personId: string, orgId: string, monday: string) {
+export const myWeek = (personId: string, orgId: string, monday: string) => mySessions(personId, orgId, monday, 7);
+
+/** Sessions for you, your kids (by guardianship) and the teams you run, over a span of local days. */
+export async function mySessions(personId: string, orgId: string, from: string, days: number) {
   return sql<CalSession[]>`
     with why as (
       select gm.group_id, 'you' as why, 0 as ord from group_member gm where gm.person_id = ${personId}
       union all
-      select gm.group_id, k.first_name, 1 from guardianship g
+      select gm.group_id, k.id::text, 1 from guardianship g
         join person k on k.id = g.minor_person_id
         join group_member gm on gm.person_id = k.id
         where g.guardian_person_id = ${personId} and g.ended_at is null
@@ -68,7 +73,7 @@ export async function myWeek(personId: string, orgId: string, monday: string) {
     from scheduled_session s
     join space sp on sp.id = s.space_id
     left join allocation a on a.id = s.allocation_id
-    where ${inWeek(monday, orgId)}
+    where ${inRange(from, days, orgId)}
       and (exists (select 1 from session_eligible_group e join why w on w.group_id = e.group_id where e.session_id = s.id)
            or exists (select 1 from session_participant p where p.session_id = s.id and p.person_id = ${personId}))
     order by s.starts_at, s.title`;

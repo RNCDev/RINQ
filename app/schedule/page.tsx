@@ -1,198 +1,291 @@
 import Link from "next/link";
-import { organizationName } from "@/lib/queries";
-import { myWeek, scheduledTeams, teamBlocks, teamWeek, type CalSession } from "@/lib/schedule";
+import { addDays, colorOf, DIVISION_COLORS, hhmm, isValidYmd, mondayOf, monthDay, nowLocal, relativeDay, shortTitle, timeSpan, clock, weekdayOf, WEEKDAYS, weekRange, dayNum } from "@/lib/cal";
+import { kids as kidsOf, organizationName } from "@/lib/queries";
+import { mySessions, scheduledTeams, teamBlocks, teamWeek, type CalSession } from "@/lib/schedule";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
+import { Avatar, countdown, Icon, Insight, PageHead } from "../ui";
 import { toggleSignup } from "./actions";
 import { TeamPicker } from "./TeamPicker";
 
 export const dynamic = "force-dynamic";
 
-const TZ = "America/New_York";
-const DAY = 86_400_000;
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-const todayLocal = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
-/** The Monday on or before a YYYY-MM-DD date. */
-const mondayOf = (ymd: string) => {
-  const d = new Date(`${ymd}T00:00:00Z`);
-  return iso(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY));
-};
-const addDays = (ymd: string, n: number) => iso(new Date(new Date(`${ymd}T00:00:00Z`).getTime() + n * DAY));
-const dayLabel = (ymd: string) => {
-  const d = new Date(`${ymd}T00:00:00Z`);
-  return { weekday: WEEKDAYS[d.getUTCDay()], date: d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) };
-};
-const clock = (min: number, withMeridiem = true) => {
-  const h = Math.floor(min / 60), m = min % 60;
-  const h12 = ((h + 11) % 12) + 1;
-  return `${h12}:${String(m).padStart(2, "0")}${withMeridiem ? (h < 12 ? " am" : " pm") : ""}`;
-};
-const span = (a: number, b: number) => (a < 720) === (b < 720) ? `${clock(a, false)}–${clock(b)}` : `${clock(a)}–${clock(b)}`;
-const hhmm = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
-
-/** Colour by division (program colour tokens from the design system). */
-const COLORS: [RegExp, string, string][] = [
-  [/mite/i, "teal", "Mite 8U"], [/squirt/i, "blue", "Squirt 10U"], [/peewee/i, "violet", "PeeWee 12U"],
-  [/bantam/i, "orange", "Bantam 14U"], [/midget/i, "pink", "Midget 16U–18U"],
-];
-const colorOf = (s: Pick<CalSession, "division">) => COLORS.find(([re]) => re.test(s.division ?? ""))?.[1] ?? "slate";
-
 type Search = { view?: string; week?: string; team?: string };
+type View = "my" | "team" | "rink";
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requirePerson();
   const q = await searchParams;
-  const view = q.view === "team" ? "team" : "my";
-  const today = todayLocal();
-  const monday = mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(q.week ?? "") && !isNaN(Date.parse(q.week!)) ? q.week! : today);
+  const { today, minute: nowMin } = nowLocal();
+  const thisMonday = mondayOf(today);
+  const monday = mondayOf(isValidYmd(q.week) ? q.week : today);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 
-  const [org, teams] = await Promise.all([organizationName(me.organizationId), scheduledTeams(me.organizationId, me.id)]);
-  const teamParam = q.team === "all" ? null : teams.find((t) => t.id === q.team)?.id;
-  const teamId = view === "team" ? (teamParam !== undefined ? teamParam : teams.find((t) => t.mine)?.id ?? null) : null;
-  const team = teams.find((t) => t.id === teamId) ?? null;
+  const [org, teams, kids] = await Promise.all([
+    organizationName(me.organizationId), scheduledTeams(me.organizationId, me.id), kidsOf(me.id),
+  ]);
+  const pickedTeam = teams.find((t) => t.id === q.team);
+  const view: View = q.view === "rink" || (q.view === "team" && q.team === "all") ? "rink"
+    : q.view === "team" ? "team" : "my";
+  const team = view === "team" ? pickedTeam ?? teams.find((t) => t.mine) ?? teams[0] ?? null : null;
 
-  const [sessions, blocks] = await Promise.all([
-    view === "my" ? myWeek(me.id, me.organizationId, monday) : teamWeek(me.organizationId, monday, teamId),
-    teamId ? teamBlocks(teamId) : Promise.resolve([]),
+  const [sessions, blocks, upcoming] = await Promise.all([
+    view === "my" ? mySessions(me.id, me.organizationId, monday, 7) : teamWeek(me.organizationId, monday, view === "rink" ? null : team?.id ?? null),
+    team ? teamBlocks(team.id) : Promise.resolve([]),
+    view === "my" ? mySessions(me.id, me.organizationId, today, 8) : Promise.resolve([] as CalSession[]),
   ]);
 
-  const href = (o: Partial<Search>) => {
-    const p = new URLSearchParams({ view, week: monday, ...(view === "team" ? { team: teamId ?? "all" } : {}), ...o });
+  const href = (o: { view?: View; week?: string; team?: string }) => {
+    const v = o.view ?? view;
+    const p = new URLSearchParams({ view: v, week: o.week ?? monday });
+    if (v === "team") p.set("team", o.team ?? team?.id ?? "");
     return `/schedule?${p}`;
   };
   const live = sessions.filter((s) => s.status !== "cancelled");
   const hours = live.reduce((n, s) => n + (s.endMin - s.startMin), 0) / 60;
-  const first = dayLabel(days[0]), last = dayLabel(days[6]);
+  const kidName = new Map(kids.map((k) => [k.id, k.firstName]));
+
+  // Insights (your week only): what's next, a skate at risk, one trip for two kids. Each only when true.
+  const now = Date.now();
+  const next = monday === thisMonday ? upcoming.find((s) => s.status !== "cancelled" && new Date(s.startsAt).getTime() > now) : undefined;
+  const whoFor = (s: CalSession) => {
+    const names = s.why.filter((w) => kidName.has(w)).map((w) => kidName.get(w)!);
+    return names.length ? names.join(" and ") : "You";
+  };
+  const atRisk = view === "my" ? sessions.find((s) => s.kind === "shared" && s.status === "tentative" && !s.past && s.why.includes("you") && s.hosts < s.minHosts) : undefined;
+  const carpool = view === "my" && kids.length > 1 ? (() => {
+    for (const d of days.filter((d) => d >= today)) {
+      const list = sessions.filter((s) => s.day === d && s.status !== "cancelled" && !s.past);
+      const byKid = kids.map((k) => list.find((s) => s.why.includes(k.id))).filter(Boolean) as CalSession[];
+      if (byKid.length >= 2 && new Set(byKid.map((s) => s.id)).size >= 2) {
+        const [a, b] = byKid.sort((x, y) => x.startMin - y.startMin);
+        if (b.startMin - a.endMin <= 120) return { d, a, b, kidA: whoFor(a), kidB: whoFor(b) };
+      }
+    }
+    return null;
+  })() : null;
+
+  const title = view === "my" ? "Your week" : view === "rink" ? "Whole rink" : team?.name ?? "By team";
+  const openIce = view === "my"
+    ? sessions.filter((s) => s.kind === "shared" && !s.past && s.why.includes("you") && (s.status === "tentative" || s.status === "confirmed"))
+    : [];
 
   return (
     <>
       <AppBar who={me} current="schedule" />
       <main className="page">
-        <div className="page__head">
-          <div>
-            <div className="rq-label page__eyebrow">{org} · Schedule</div>
-            <h1 className="rq-h display-lg">
-              {view === "my" ? "My week" : team ? team.name : "Whole rink"}
-            </h1>
-            <p className="muted" style={{ margin: "var(--space-2) 0 0" }}>
-              {first.date} – {last.date}{" · "}
-              {live.length} {live.length === 1 ? "session" : "sessions"}, {hours.toLocaleString("en-US", { maximumFractionDigits: 1 })} h of ice
-              {sessions.length > live.length && ` · ${sessions.length - live.length} cancelled`}
-            </p>
-          </div>
-          <nav className="weeknav" aria-label="Week">
-            <Link className="rq-btn rq-btn--quiet rq-btn--sm" href={href({ week: addDays(monday, -7) })}>← Previous</Link>
-            <Link className="rq-btn rq-btn--quiet rq-btn--sm" href={href({ week: mondayOf(today) })} aria-disabled={monday === mondayOf(today) || undefined}>This week</Link>
-            <Link className="rq-btn rq-btn--quiet rq-btn--sm" href={href({ week: addDays(monday, 7) })}>Next →</Link>
+        <PageHead
+          eyebrow={`${org} · Schedule`}
+          title={title}
+          sub={<>{weekRange(monday)} · {live.length} {live.length === 1 ? "session" : "sessions"} · {hours.toLocaleString("en-US", { maximumFractionDigits: 1 })} h of ice{sessions.length > live.length && ` · ${sessions.length - live.length} cancelled`}</>}
+        >
+          <nav className="rq-segmented" aria-label="View">
+            <Link className="rq-segmented__item" aria-current={view === "my" ? "page" : undefined} href={href({ view: "my" })}>My week</Link>
+            <Link className="rq-segmented__item" aria-current={view === "team" ? "page" : undefined} href={href({ view: "team" })}>By team</Link>
+            <Link className="rq-segmented__item" aria-current={view === "rink" ? "page" : undefined} href={href({ view: "rink" })}>Whole rink</Link>
           </nav>
-        </div>
+          <nav className="weeknav" aria-label="Week">
+            <Link className="rq-btn rq-btn--round" href={href({ week: addDays(monday, -7) })} aria-label="Previous week">‹</Link>
+            <Link className="rq-btn rq-btn--sm" href={href({ week: thisMonday })} aria-disabled={monday === thisMonday}>This week</Link>
+            <Link className="rq-btn rq-btn--round" href={href({ week: addDays(monday, 7) })} aria-label="Next week">›</Link>
+          </nav>
+        </PageHead>
 
-        <div className="rq-tabs" role="tablist">
-          <Link role="tab" className="rq-tab" aria-selected={view === "my"} href={`/schedule?${new URLSearchParams({ view: "my", week: monday })}`}>My week</Link>
-          <Link role="tab" className="rq-tab" aria-selected={view === "team"} href={`/schedule?${new URLSearchParams({ view: "team", week: monday })}`}>By team</Link>
-        </div>
-
-        {view === "team" && (
-          <div className="teambar">
-            <TeamPicker teams={teams} value={teamId ?? "all"} week={monday} />
-            {blocks.length > 0 && (
-              <div className="blocks">
-                <span className="rq-label">Weekly ice</span>
-                {blocks.map((b, i) => (
-                  <span key={i} className="blocks__item">
-                    <strong>{WEEKDAYS[b.weekday]}</strong> {span(hhmm(b.start), hhmm(b.end))} · {b.space.replace(/^Main rink, /, "")}
-                  </span>
-                ))}
-              </div>
+        {view === "my" && (next || atRisk || carpool) && (
+          <div className="insights">
+            {next && (
+              <Insight
+                tone="ok" icon="clock"
+                eyebrow={[relativeDay(next.day, today), countdown(new Date(next.startsAt).getTime() - now)].filter(Boolean).join(" · ")}
+                title={<>{whoFor(next) === "You" ? "" : `${whoFor(next)}, `}{shortTitle(next.title)} at {clock(next.startMin)}</>}
+                text={<>{next.space}{next.why.includes("manage") ? " · you manage this team" : ""}</>}
+              />
+            )}
+            {atRisk && (
+              <Insight
+                tone="bad" icon="alert"
+                eyebrow={`${relativeDay(atRisk.day, today)} ${clock(atRisk.startMin)} · needs a host`}
+                title={`${shortTitle(atRisk.title)} has no host`}
+                text={`${atRisk.signups} signed up. It is cancelled unless someone hosts.`}
+                action={
+                  <form action={toggleSignup}>
+                    <input type="hidden" name="sessionId" value={atRisk.id} />
+                    <input type="hidden" name="role" value="host" />
+                    <button className="rq-btn rq-btn--primary" type="submit">I&apos;ll host this skate</button>
+                  </form>
+                }
+              />
+            )}
+            {carpool && (
+              <Insight
+                tone="info" icon="car"
+                eyebrow={relativeDay(carpool.d, today)}
+                title="One trip covers both kids"
+                text={`${carpool.kidA} ${clock(carpool.a.startMin)}, then ${carpool.kidB} ${clock(carpool.b.startMin)}, at the same rink.`}
+              />
             )}
           </div>
         )}
 
         {view === "my" && sessions.length === 0 && (
-          <p className="muted" style={{ marginTop: "var(--space-5)" }}>
-            Nothing on your calendar this week: you, your family and your teams have no ice.{" "}
-            <Link href={`/schedule?${new URLSearchParams({ view: "team", week: monday })}`}>See the whole rink</Link>.
+          <p className="muted" style={{ margin: 0 }}>
+            Nothing on the ice for {kids.length ? "your family" : "you"} this week. When a coach or the front desk adds{" "}
+            {kids.length ? "anyone" : "you"} to a roster, their ice appears here. <Link href={href({ view: "rink" })}>See the whole rink</Link>.
           </p>
         )}
 
-        <div className="week" role="region" aria-label={`Week of ${first.date}`}>
-          {days.map((d) => {
-            const label = dayLabel(d);
-            const list = sessions.filter((s) => s.day === d);
-            return (
-              <section key={d} className={`week__day${d === today ? " week__day--today" : ""}`} aria-label={`${label.weekday} ${label.date}`}>
-                <header className="week__head">
-                  <span className="rq-label">{label.weekday}</span>
-                  <span className="week__date">{label.date}</span>
-                  {d === today && <span className="rq-badge rq-badge--ok">Today</span>}
-                </header>
-                <div className="week__list">
-                  {list.length === 0 && <span className="empty">No ice</span>}
-                  {list.map((s) => <Event key={s.id} s={s} view={view} showTeam={view === "my" || !teamId} />)}
+        {view === "my" ? (
+          <section className="rq-lanes" aria-label="Your week, one row per person">
+            <div className="rq-lanes__row rq-lanes__row--head">
+              <div className="rq-lanes__who"><span className="rq-label">Person</span></div>
+              {days.map((d) => (
+                <div key={d} className={`rq-lanes__day${d === today ? " rq-lanes__day--today" : ""}`}>
+                  <div className="rq-label">{WEEKDAYS[weekdayOf(d)]}{d === today ? " · Today" : ""}</div>
+                  <div className="week__date">{dayNum(d)}</div>
                 </div>
-              </section>
-            );
-          })}
-        </div>
+              ))}
+            </div>
+            <Lane
+              who={<><Avatar first={me.preferredName ?? me.firstName} last={me.lastName} /><div><strong>You</strong><small>Your teams and the ones you run</small></div></>}
+              days={days} today={today} nowMin={nowMin}
+              sessions={sessions.filter((s) => s.why.includes("you") || (s.why.includes("manage") && !s.why.some((w) => kidName.has(w))))}
+              note={(s) => (s.why.includes("manage") && !s.why.includes("you") ? "You manage" : null)}
+            />
+            {kids.map((k) => (
+              <Lane
+                key={k.id}
+                who={<><Avatar first={k.firstName} last={k.name.split(" ").slice(-1)[0]} color={colorOf(k.division)} /><div><strong>{k.firstName}{k.age !== null ? `, ${k.age}` : ""}</strong><small>{k.teams?.split(" · ")[0] ?? "No team yet"}</small></div></>}
+                days={days} today={today} nowMin={nowMin}
+                sessions={sessions.filter((s) => s.why.includes(k.id))}
+                note={(s) => (s.why.includes("manage") ? "You manage" : null)}
+              />
+            ))}
+          </section>
+        ) : (
+          <>
+            {view === "team" && (
+              <div className="toolbar">
+                <TeamPicker teams={teams} value={team?.id ?? ""} week={monday} />
+                {blocks.length > 0 && (
+                  <div className="blocks">
+                    <span className="rq-label">Weekly ice</span>
+                    {blocks.map((b, i) => (
+                      <span key={i}><strong>{WEEKDAYS[b.weekday]}</strong> {timeSpan(hhmm(b.start), hhmm(b.end))} · {b.space.replace(/^Main rink, /, "")}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <section className="week" aria-label={`Week of ${monthDay(monday)}`}>
+              {days.map((d) => {
+                const list = sessions.filter((s) => s.day === d);
+                return (
+                  <div key={d} className={`week__day${d === today ? " week__day--today" : ""}`}>
+                    <div className={`week__head${d === today ? " week__head--today" : ""}`}>
+                      <div className="rq-label">{WEEKDAYS[weekdayOf(d)]}{d === today ? " · Today" : ""}</div>
+                      <div className="week__date">{monthDay(d)}</div>
+                    </div>
+                    <div className="week__list">
+                      {list.length === 0 && <span className="week__none">No ice</span>}
+                      {list.map((s) => <Event key={s.id} s={s} today={today} nowMin={nowMin} label={view === "rink" ? shortTitle(s.title) : s.title.match(/league game$/) ? "League game" : s.kind === "shared" ? shortTitle(s.title) : "Practice"} />)}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          </>
+        )}
+
+        {openIce.length > 0 && (
+          <section className="section" aria-labelledby="open">
+            <div className="section__head"><h2 id="open" className="section__title">Open ice you can join</h2></div>
+            <div className="openice">
+              {openIce.map((s) => {
+                const pct = Math.min(100, Math.round((s.signups / Math.max(1, s.minSignups)) * 100));
+                const short = Math.max(0, s.minSignups - s.signups);
+                return (
+                  <div key={s.id} className="rq-card openice__card">
+                    <span className="rq-ring-wrap" role="img" aria-label={`${s.signups} of ${s.minSignups} signed up`}>
+                      <span className="rq-ring" style={{ ["--value" as string]: pct }} />
+                      <span className="rq-ring__count">{s.signups}/{s.minSignups}</span>
+                    </span>
+                    <div className="grow">
+                      <strong>{shortTitle(s.title)}</strong>
+                      <div className="small muted">{relativeDay(s.day, today)} {clock(s.startMin)} · {s.space}</div>
+                      <div className="small" style={{ color: s.hosts < s.minHosts ? "var(--bad-ink)" : "var(--ink-muted)" }}>
+                        {s.hosts < s.minHosts ? "Needs a host" : "Host set"}
+                        {" · "}{short > 0 ? `${short} more to confirm` : s.status === "confirmed" ? "Confirmed" : "Enough skaters"}
+                      </div>
+                    </div>
+                    <div className="openice__actions">
+                      <form action={toggleSignup}>
+                        <input type="hidden" name="sessionId" value={s.id} />
+                        <button className="rq-btn rq-btn--sm" type="submit">{s.mine.participant ? "Drop out" : "Sign up"}</button>
+                      </form>
+                      {(s.hosts < s.minHosts || s.mine.host) && atRisk?.id !== s.id && (
+                        <form action={toggleSignup}>
+                          <input type="hidden" name="sessionId" value={s.id} />
+                          <input type="hidden" name="role" value="host" />
+                          <button className="rq-btn rq-btn--sm rq-btn--quiet" type="submit">{s.mine.host ? "Stop hosting" : "Host"}</button>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <div className="legend" aria-label="Colour key">
-          {COLORS.map(([, c, name]) => <span key={c} className="legend__item"><i className={`legend__swatch rq-event--${c}`} />{name}</span>)}
+          {DIVISION_COLORS.map((c) => <span key={c.color} className="legend__item"><i className={`legend__swatch rq-event--${c.color}`} />{c.name}</span>)}
           <span className="legend__item"><i className="legend__swatch rq-event--slate" />Senior and adult</span>
-          <span className="legend__item"><i className="legend__swatch legend__swatch--tentative" />Tentative: needs sign-ups</span>
+          <span className="legend__item"><i className="legend__swatch legend__swatch--tentative" />Tentative: needs sign-ups or a host</span>
+          <span className="legend__item"><Icon name="spark" size={14} />Ice times are a generated sample plan (TeamSnap has rosters, not ice).</span>
         </div>
-        <p className="empty" style={{ marginTop: "var(--space-4)" }}>
-          Ice times are a generated sample plan: TeamSnap gave us rosters, not ice.
-        </p>
       </main>
     </>
   );
 }
 
-function whyText(why: string[]) {
-  const out = why.map((w) => (w === "you" ? "You" : w === "manage" ? "You manage" : `For ${w}`));
-  return out.join(" · ");
+function Lane({ who, days, today, nowMin, sessions, note }: {
+  who: React.ReactNode; days: string[]; today: string; nowMin: number; sessions: CalSession[]; note: (s: CalSession) => string | null;
+}) {
+  return (
+    <div className="rq-lanes__row">
+      <div className="rq-lanes__who">{who}</div>
+      {days.map((d) => {
+        const list = sessions.filter((s) => s.day === d);
+        return (
+          <div key={d} className={`rq-lanes__cell${d === today ? " rq-lanes__cell--today" : ""}`} data-day={`${WEEKDAYS[weekdayOf(d)]} ${dayNum(d)}`}>
+            {list.map((s) => <Event key={s.id} s={s} today={today} nowMin={nowMin} label={shortTitle(s.title)} note={note(s)} />)}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
-function Event({ s, view, showTeam }: { s: CalSession; view: "my" | "team"; showTeam: boolean }) {
+function Event({ s, today, nowMin, label, note }: { s: CalSession; today: string; nowMin: number; label: string; note?: string | null }) {
   const shared = s.kind === "shared";
+  const live = s.day === today && s.startMin <= nowMin && nowMin < s.endMin && s.status !== "cancelled";
   const cls = [
-    "rq-event", `rq-event--${colorOf(s)}`,
+    "rq-event", `rq-event--${colorOf(s.division)}`,
     s.status === "tentative" && "rq-event--tentative",
-    s.past && "cal-past", s.status === "cancelled" && "cal-cancelled",
+    s.past && !live && "ev--past", s.status === "cancelled" && "ev--cancelled", live && "ev--now",
   ].filter(Boolean).join(" ");
-  const signable = view === "my" && shared && !s.past && (s.status === "tentative" || s.status === "confirmed") && s.why.includes("you");
   return (
     <article className={cls}>
-      <div className="rq-event__time">{span(s.startMin, s.endMin)}</div>
-      <div className="rq-event__title">{showTeam ? s.title : s.title.replace(/^.* (practice|league game)$/, (_, k: string) => k[0].toUpperCase() + k.slice(1))}</div>
-      <div className="cal-meta">{s.space.replace(/^Main rink, /, "")}</div>
-      {view === "my" && s.why.length > 0 && <div className="cal-meta cal-why">{whyText(s.why)}</div>}
-      {s.status === "cancelled" && <div className="cal-meta"><strong>Cancelled</strong>{s.cancelledReason ? `: ${s.cancelledReason}` : ""}</div>}
+      <div className="rq-event__time">{live ? "Now · " : ""}{timeSpan(s.startMin, s.endMin)}</div>
+      <div className="rq-event__title">{label}</div>
+      {s.space !== "Main rink" && <div className="ev__meta">{s.space.replace(/^Main rink, /, "")}</div>}
+      {note && <div className="ev__meta"><strong>{note}</strong></div>}
+      {s.status === "cancelled" && <div className="ev__meta"><strong>Cancelled</strong>{s.cancelledReason ? `: ${s.cancelledReason.replace(/^Club closed for the holiday$/, "holiday")}` : ""}</div>}
       {shared && s.status !== "cancelled" && (
-        <div className="cal-meta">
-          {s.signups} signed up (needs {s.minSignups}) · {s.hosts >= s.minHosts ? "host set" : "needs a host"}
-          {s.status === "tentative" && !s.past && <><br /><strong>Tentative</strong></>}
-        </div>
-      )}
-      {signable && (
-        <div className="cal-actions">
-          <form action={toggleSignup}>
-            <input type="hidden" name="sessionId" value={s.id} />
-            <button className={`rq-btn rq-btn--sm${s.mine.participant ? " rq-btn--quiet" : " rq-btn--primary"}`} type="submit">
-              {s.mine.participant ? "Drop out" : "Sign up"}
-            </button>
-          </form>
-          {(s.hosts < s.minHosts || s.mine.host) && (
-            <form action={toggleSignup}>
-              <input type="hidden" name="sessionId" value={s.id} />
-              <input type="hidden" name="role" value="host" />
-              <button className="rq-btn rq-btn--sm rq-btn--quiet" type="submit">{s.mine.host ? "Stop hosting" : "Host"}</button>
-            </form>
-          )}
-        </div>
+        <>
+          <div className="ev__bar"><span style={{ width: `${Math.min(100, (s.signups / Math.max(1, s.minSignups)) * 100)}%` }} /></div>
+          <div className="ev__meta">{s.signups} of {s.minSignups}{s.hosts < s.minHosts ? " · no host" : ""}{s.status === "tentative" && !s.past ? " · tentative" : ""}</div>
+        </>
       )}
     </article>
   );

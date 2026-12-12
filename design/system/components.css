@@ -135,8 +135,8 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-iconchip--bad { background: var(--bad-tint); color: var(--bad-ink); }
 
 /* Insight: a one-line card at the top of a page. Icon chip, eyebrow, a sentence, at most one action. */
-.rq-insight { box-sizing: border-box; display: flex; align-items: center; gap: var(--space-4); padding: 20px var(--space-5); border: 1px solid var(--card-border); border-radius: var(--radius-md); background: var(--surface-card); }
-.rq-insight__body { flex: 1; min-width: 0; }
+.rq-insight { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: 20px var(--space-5); border: 1px solid var(--card-border); border-radius: var(--radius-md); background: var(--surface-card); }
+.rq-insight__body { flex: 1 1 220px; min-width: 0; }
 .rq-insight__eyebrow { font: 500 11px/16px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
 .rq-insight__title { font-size: 16px; line-height: 22px; font-weight: 600; }
 .rq-insight__text { font-size: 13px; line-height: 20px; color: var(--ink-muted); }
@@ -157,3 +157,12 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-lanes__cell { padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .rq-lanes__cell--today, .rq-lanes__day--today { background: var(--surface-today); }
 .rq-lanes__day--today .rq-label { color: var(--ok-ink); }
+
+/* Lanes below 900px: each row becomes a block, each non-empty cell shows its day (data-day). */
+@media (max-width: 900px) {
+  .rq-lanes__row { display: block; min-height: 0; }
+  .rq-lanes__row--head { display: none; }
+  .rq-lanes__cell { padding: 0 20px var(--space-3); background: none; }
+  .rq-lanes__cell:empty { display: none; }
+  .rq-lanes__cell[data-day]::before { content: attr(data-day); font: 500 11px/16px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
+}
