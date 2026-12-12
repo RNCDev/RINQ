@@ -1,4 +1,4 @@
-/* RINQ components: plain CSS on top of tokens.css. Prefix rq-. Square, flat, hairlines. */
+/* RINQ components: plain CSS on top of tokens.css. Prefix rq-. White cards on a grey ground, soft corners, hairlines inside. */
 body { margin: 0; background: var(--surface-page); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 22px; }
 .rq-pad { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
 .rq-stack { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -7,7 +7,7 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-h { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.01em; margin: 0; color: var(--ink); }
 
 /* Button */
-.rq-btn { box-sizing: border-box; min-height: var(--control-h); padding: 0 var(--space-5); border-radius: var(--radius-none); font: 600 14px/1 var(--font-sans); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); cursor: pointer; text-decoration: none; border: 1px solid var(--line-strong); background: var(--surface-card); color: var(--ink); }
+.rq-btn { box-sizing: border-box; min-height: var(--control-h); padding: 0 var(--space-5); border-radius: var(--radius-pill); font: 600 14px/1 var(--font-sans); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); cursor: pointer; text-decoration: none; border: 1px solid var(--line-strong); background: var(--surface-card); color: var(--ink); }
 .rq-btn:hover { background: var(--surface-sunken); }
 .rq-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .rq-btn--primary { background: var(--aurora); border-color: var(--aurora); color: var(--on-aurora); }
@@ -17,7 +17,7 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
 
 /* Badge */
-.rq-badge { display: inline-flex; align-items: center; gap: 6px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-none); font: 600 12px/16px var(--font-sans); white-space: nowrap; background: var(--surface-sunken); color: var(--ink-muted); }
+.rq-badge { display: inline-flex; align-items: center; gap: 6px; padding: var(--space-1) 10px; border-radius: var(--radius-pill); font: 600 12px/16px var(--font-sans); white-space: nowrap; background: var(--surface-sunken); color: var(--ink-muted); }
 .rq-badge::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-dot); background: currentColor; }
 .rq-badge--ok { background: var(--ok-tint); color: var(--ok-ink); }
 .rq-badge--warn { background: var(--warn-tint); color: var(--warn-ink); }
@@ -25,12 +25,14 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-badge--info { background: var(--info-tint); color: var(--info-ink); }
 
 /* Card */
-.rq-card { box-sizing: border-box; background: var(--surface-card); border: 1px solid var(--line); border-radius: var(--radius-none); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
+.rq-card { box-sizing: border-box; background: var(--surface-card); border: 1px solid var(--card-border); border-radius: var(--radius-md); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
 .rq-card__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-1); }
 .rq-card__title { font: 400 20px/26px var(--font-display); letter-spacing: -0.01em; margin: 0; }
 .rq-card--attention { background: var(--warn-tint); border-color: var(--warn-ink); }
+.rq-card--link { cursor: pointer; transition: box-shadow 120ms ease; }
+.rq-card--link:hover { box-shadow: var(--shadow-raised); }
 .rq-card--selected { border: 2px solid var(--aurora-ink); }
-.rq-card--locked { background: var(--surface-sunken); border-style: dashed; color: var(--ink-muted); }
+.rq-card--locked { background: var(--surface-sunken); border: 1px dashed var(--line-strong); color: var(--ink-muted); }
 .rq-kv { display: flex; justify-content: space-between; gap: var(--space-3); }
 .rq-kv > span:first-child { color: var(--ink-muted); }
 .rq-kv > :last-child { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -52,7 +54,7 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 /* Field */
 .rq-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 240px; }
 .rq-field__label { font: 600 13px/18px var(--font-sans); color: var(--ink); }
-.rq-input { box-sizing: border-box; min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-none); background: var(--surface-card); color: var(--ink); font: 400 14px var(--font-sans); }
+.rq-input { box-sizing: border-box; min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-card); color: var(--ink); font: 400 14px var(--font-sans); }
 .rq-input--reading { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .rq-input:focus { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .rq-input[aria-invalid="true"] { border-color: var(--bad-ink); }
@@ -60,7 +62,7 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-field__error { font-size: 13px; line-height: 20px; color: var(--bad-ink); }
 
 /* Table */
-.rq-table-wrap { overflow-x: auto; border: 1px solid var(--line); background: var(--surface-card); }
+.rq-table-wrap { overflow-x: auto; border: 1px solid var(--card-border); border-radius: var(--radius-md); background: var(--surface-card); }
 .rq-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; color: var(--ink); }
 .rq-table th, .rq-table td { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .rq-table thead th { background: var(--surface-sunken); font: 500 12px/16px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
@@ -75,13 +77,13 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-tab[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--aurora-ink); }
 
 /* Meter */
-.rq-meter { position: relative; height: 8px; background: var(--surface-sunken); }
-.rq-meter__fill { position: absolute; inset: 0 auto 0 0; background: var(--aurora-ink); }
+.rq-meter { position: relative; height: 8px; border-radius: var(--radius-pill); background: var(--surface-track); }
+.rq-meter__fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-pill); background: var(--aurora-ink); }
 .rq-meter__mark { position: absolute; top: -6px; width: 2px; height: 20px; background: var(--warn-ink); }
 .rq-meter__scale { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-muted); }
 
 /* Schedule event */
-.rq-event { box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid; border-radius: var(--radius-none); font-size: 13px; line-height: 18px; }
+.rq-event { box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid; border-radius: var(--radius-sm); font-size: 13px; line-height: 18px; }
 .rq-event__title { font-weight: 600; }
 .rq-event__time { font-family: var(--font-mono); font-size: 12px; }
 .rq-event--tentative { border-style: dashed; background: var(--surface-card) !important; }
@@ -92,7 +94,66 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-event--pink { background: var(--prog-pink-tint); border-color: var(--prog-pink-ink); color: var(--prog-pink-ink); }
 .rq-event--slate { background: var(--prog-slate-tint); border-color: var(--prog-slate-ink); color: var(--prog-slate-ink); }
 
-/* Overlay (the only shadow) */
-.rq-menu { background: var(--surface-card); box-shadow: var(--shadow-overlay); border-radius: var(--radius-none); padding: var(--space-2) 0; min-width: 220px; }
+/* Overlay */
+.rq-menu { background: var(--surface-card); box-shadow: var(--shadow-overlay); border-radius: var(--radius-sm); overflow: hidden; padding: var(--space-2) 0; min-width: 220px; }
 .rq-menu__item { display: block; padding: var(--space-3) var(--space-4); color: var(--ink); text-decoration: none; font-size: 14px; }
 .rq-menu__item:hover { background: var(--surface-sunken); }
+
+/* Segmented control: switch views (My week · By team · Whole rink). A pill track; the selected segment is raised. */
+.rq-segmented { display: inline-flex; gap: 2px; padding: var(--space-1); border-radius: var(--radius-pill); background: var(--surface-track); }
+.rq-segmented__item { min-height: var(--control-h-sm); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink-muted); font: 500 14px/1 var(--font-sans); display: inline-flex; align-items: center; cursor: pointer; text-decoration: none; }
+.rq-segmented__item:hover { color: var(--ink); }
+.rq-segmented__item[aria-selected="true"], .rq-segmented__item[aria-current="page"] { background: var(--surface-card); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-raised); }
+.rq-segmented__item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Step buttons: round prev / next arrows beside a pill "This week". */
+.rq-btn--round { width: var(--control-h); padding: 0; }
+
+/* Chip: a filter toggle, optionally with an avatar (people filters on a schedule). */
+.rq-chip { box-sizing: border-box; min-height: var(--control-h-sm); padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-card); color: var(--ink-muted); font: 500 13px/1 var(--font-sans); display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.rq-chip:has(.rq-avatar) { padding-left: 6px; }
+.rq-chip[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+.rq-chip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Avatar: initials on a program tint. One colour per person, kept everywhere they appear. */
+.rq-avatar { flex: none; box-sizing: border-box; width: var(--avatar); height: var(--avatar); border-radius: var(--radius-dot); display: inline-flex; align-items: center; justify-content: center; font: 600 12px/1 var(--font-sans); background: var(--prog-slate-tint); color: var(--prog-slate-ink); }
+.rq-avatar--sm { width: var(--avatar-sm); height: var(--avatar-sm); font-size: 10px; }
+.rq-avatar--blue { background: var(--prog-blue-tint); color: var(--prog-blue-ink); }
+.rq-avatar--violet { background: var(--prog-violet-tint); color: var(--prog-violet-ink); }
+.rq-avatar--teal { background: var(--prog-teal-tint); color: var(--prog-teal-ink); }
+.rq-avatar--orange { background: var(--prog-orange-tint); color: var(--prog-orange-ink); }
+.rq-avatar--pink { background: var(--prog-pink-tint); color: var(--prog-pink-ink); }
+.rq-avatars { display: inline-flex; }
+.rq-avatars > .rq-avatar { box-shadow: 0 0 0 2px var(--avatar-ring, var(--surface-card)); }
+.rq-avatars > .rq-avatar + .rq-avatar { margin-left: -8px; }
+
+/* Icon chip: a round tinted tile holding a 20px stroke icon. Tint follows the status it signals. */
+.rq-iconchip { flex: none; width: 40px; height: 40px; border-radius: var(--radius-dot); display: inline-flex; align-items: center; justify-content: center; background: var(--surface-track); color: var(--ink-muted); }
+.rq-iconchip--ok { background: var(--ok-tint); color: var(--ok-ink); }
+.rq-iconchip--info { background: var(--info-tint); color: var(--info-ink); }
+.rq-iconchip--warn { background: var(--warn-tint); color: var(--warn-ink); }
+.rq-iconchip--bad { background: var(--bad-tint); color: var(--bad-ink); }
+
+/* Insight: a one-line card at the top of a page. Icon chip, eyebrow, a sentence, at most one action. */
+.rq-insight { box-sizing: border-box; display: flex; align-items: center; gap: var(--space-4); padding: 20px var(--space-5); border: 1px solid var(--card-border); border-radius: var(--radius-md); background: var(--surface-card); }
+.rq-insight__body { flex: 1; min-width: 0; }
+.rq-insight__eyebrow { font: 500 11px/16px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
+.rq-insight__title { font-size: 16px; line-height: 22px; font-weight: 600; }
+.rq-insight__text { font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+
+/* Ring: how full something is (sign-ups, spots). Set --value 0–100 inline; put the count in words inside. */
+.rq-ring { --value: 0; flex: none; width: 64px; height: 64px; border-radius: var(--radius-dot); display: inline-grid; place-items: center; background: conic-gradient(var(--aurora-ink) calc(var(--value) * 1%), var(--surface-track) 0); -webkit-mask: radial-gradient(circle, transparent 25px, #000 26px); mask: radial-gradient(circle, transparent 25px, #000 26px); }
+.rq-ring-wrap { position: relative; display: inline-grid; place-items: center; }
+.rq-ring-wrap > .rq-ring__count { position: absolute; font: 500 13px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* Lanes: a week with one row per person (or team) and one column per day. */
+.rq-lanes { border: 1px solid var(--card-border); border-radius: var(--radius-md); background: var(--surface-card); overflow: hidden; }
+.rq-lanes__row { display: grid; grid-template-columns: var(--lane-label-w) repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--line); min-height: 96px; }
+.rq-lanes__row:last-child { border-bottom: 0; }
+.rq-lanes__row--head { min-height: 0; }
+.rq-lanes__who { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 20px; }
+.rq-lanes__who small { display: block; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.rq-lanes__day { padding: 10px var(--space-3); }
+.rq-lanes__cell { padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.rq-lanes__cell--today, .rq-lanes__day--today { background: var(--surface-today); }
+.rq-lanes__day--today .rq-label { color: var(--ok-ink); }
