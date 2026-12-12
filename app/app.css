@@ -141,9 +141,11 @@ a { color: var(--link); }
 .plan__row.is-now .plan__time { color: var(--aurora); font-weight: 600; }
 
 /* Program: a solid navy column beside the picture, centred like a printed rink programme. */
-.hero { left: 400px; }
-.hero__shade { background: linear-gradient(90deg, color-mix(in srgb, var(--surface-nav) 45%, transparent), transparent 18%); }
-.side { width: 400px; padding: var(--space-8) var(--space-7) 0; background: var(--surface-nav); border-right: 1px solid rgba(255, 255, 255, 0.08); }
+/* The picture runs full width; navy fades softly into it behind the column. */
+.hero__shade { background:
+  linear-gradient(90deg, var(--surface-nav) 0, var(--surface-nav) 300px, color-mix(in srgb, var(--surface-nav) 93%, transparent) 380px, color-mix(in srgb, var(--surface-nav) 76%, transparent) 480px, color-mix(in srgb, var(--surface-nav) 48%, transparent) 620px, color-mix(in srgb, var(--surface-nav) 20%, transparent) 780px, transparent 940px),
+  linear-gradient(0deg, color-mix(in srgb, var(--surface-nav) 45%, transparent) 0, transparent 20%); }
+.side { width: 400px; padding: var(--space-8) var(--space-7) 0; }
 .side__club { display: flex; flex-direction: column; align-items: center; gap: var(--space-5); }
 .side__seal { width: 128px; height: 128px; }
 .side__name { width: 100%; }
@@ -157,7 +159,8 @@ a { color: var(--link); }
 .plan__row { padding: var(--space-3) 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .plan__what strong::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 var(--space-2) 1px 0; border-radius: var(--radius-dot); background: var(--prog); }
 .plan__what > span { padding-left: 16px; }
-.plan__scroll { padding-bottom: var(--space-7); }
+/* The scroll bar sits in the column's right margin, clear of the text. */
+.plan__scroll { margin-right: calc(-1 * var(--space-6)); padding: 0 var(--space-6) var(--space-7) 0; }
 
 @media (max-width: 900px) {
   .welcome { display: flex; flex-direction: column; }
