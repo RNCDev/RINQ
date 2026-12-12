@@ -8,7 +8,7 @@
 
 | Topic | Decision |
 |---|---|
-| Club type | **Members' club.** Membership is central to the model: pricing, access and billing all run through it. |
+| Club type | **Members' club, and a 501(c)(3) nonprofit** (donation receipts are needed; nonprofit vendor discounts apply). Membership is central to the model: pricing, access and billing all run through it. |
 | Ice | **1 sheet, year-round.** There is an annual **mid-July shutdown for capital work, about 2 weeks** (a recurring Closure linked to a CapEx project). Still modeled as a Resource, so that rinks with several sheets also work. |
 | Sports | **Ice hockey and figure skating only.** |
 | Non-members | Stored as **non-member Persons**. They can use the club only when a **member nominates them for a specific day** (see Guest Nomination). |
