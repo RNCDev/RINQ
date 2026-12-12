@@ -3,7 +3,7 @@
  * carries organization_id so rows can be scoped (and later row-level secured)
  * per club. Wissahickon is one organization.
  */
-import { pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id } from "./_shared";
 
 export const organization = pgTable("organization", {
@@ -19,3 +19,21 @@ export const organization = pgTable("organization", {
 
 /** Shorthand for the tenant foreign key used on every table. */
 export const organizationId = () => uuid().notNull().references(() => organization.id);
+
+/**
+ * Where a row came from in another system (TeamSnap team id, USA Hockey number…).
+ * Lets an import run again without making duplicates, and lets us sync back later.
+ * Points at any table, so `entity_id` is not a foreign key.
+ */
+export const externalRef = pgTable("external_ref", {
+  id: id(),
+  organizationId: organizationId(),
+  source: text().notNull(),
+  externalId: text().notNull(),
+  entityTable: text().notNull(),
+  entityId: uuid().notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex().on(t.organizationId, t.source, t.entityTable, t.externalId),
+  index().on(t.entityTable, t.entityId),
+]);

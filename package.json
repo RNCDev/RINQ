@@ -11,7 +11,8 @@
     "db:accept": "tsx db/acceptance.ts",
     "db:studio": "drizzle-kit studio",
     "db:diagram": "tsx db/diagram.ts",
-    "db:check": "drizzle-kit check && tsx db/diagram.ts --check"
+    "db:check": "drizzle-kit check && tsx db/diagram.ts --check",
+    "db:import": "tsx db/import-teamsnap.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

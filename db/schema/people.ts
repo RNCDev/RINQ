@@ -1,12 +1,13 @@
 /**
  * Who: people, households, guardianship, roles and groups.
  * Doc 02 §2–3.1 (Person + Role Assignment + Group) and the auth doc
- * (Login Identity, Household Member, Guardianship).
+ * (Household Member, Guardianship). Logins live in the auth library (Better Auth);
+ * a person row is linked to an auth user later, and emails here are contact details only.
  */
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, boolean, check, date, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { at, createdAt, id } from "./_shared";
-import { groupKind, groupMemberSource, groupMembershipRule, householdRelationship, lifecycleStage, loginKind } from "./enums";
+import { groupKind, groupMemberSource, groupMembershipRule, householdRelationship, lifecycleStage, contactKind } from "./enums";
 import { season, sport } from "./facility";
 import { organizationId } from "./tenancy";
 
@@ -18,24 +19,26 @@ export const person = pgTable("person", {
   lastName: text().notNull(),
   preferredName: text(),
   dateOfBirth: date(),
-  email: text(),
-  phone: text(),
   /** A non-member is a lead until they apply; leads are people, not a separate table (doc 02 §5.2). */
   lifecycleStage: lifecycleStage().notNull().default("lead"),
   createdAt: createdAt(),
 }, (t) => [index().on(t.organizationId, t.lastName)]);
 
-/** One way a Person proves who they are (email, phone or passkey). Only Persons with a login have rows here. */
-export const loginIdentity = pgTable("login_identity", {
+/**
+ * How to reach a Person: an email or phone. Contact details only, not logins.
+ * The same email can belong to several people (parents often share one).
+ */
+export const contactPoint = pgTable("contact_point", {
   id: id(),
   organizationId: organizationId(),
   personId: uuid().notNull().references(() => person.id),
-  kind: loginKind().notNull(),
+  kind: contactKind().notNull(),
   value: text().notNull(),
+  /** e.g. "mobile", "work", "emergency". */
+  label: text(),
   isPrimary: boolean().notNull().default(false),
-  verifiedAt: at(),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex().on(t.kind, t.value)]);
+}, (t) => [uniqueIndex().on(t.personId, t.kind, t.value), index().on(t.kind, t.value)]);
 
 /** A billing and family unit. */
 export const household = pgTable("household", {
@@ -121,6 +124,10 @@ export const groupMember = pgTable("group_member", {
   groupId: uuid().notNull().references(() => personGroup.id),
   personId: uuid().notNull().references(() => person.id),
   source: groupMemberSource().notNull().default("manual"),
+  /** Team-specific: the same skater can wear different numbers on different teams. */
+  jerseyNumber: text(),
+  /** Team-specific: G, D, F, or blank. */
+  position: text(),
   startsOn: date(),
   endsOn: date(),
   createdAt: createdAt(),

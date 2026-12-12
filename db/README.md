@@ -10,6 +10,7 @@ cp .env.example .env              # DATABASE_URL=postgres://localhost:5432/rinq_
 pnpm install
 pnpm db:migrate                   # apply db/migrations
 pnpm db:seed                      # wipe and load Wissahickon + the Alex case (rinq_dev only)
+pnpm db:import                    # or: wipe and load the real TeamSnap export (see below)
 pnpm db:accept                    # run the acceptance queries
 pnpm db:studio                    # browse the data at https://local.drizzle.studio
 ```
@@ -34,7 +35,8 @@ It follows the revised core in [doc 02](../docs/Wissahickon%20Rink%20modeling/02
 | Area | Tables | Idea |
 | --- | --- | --- |
 | Tenancy | `organization` | The club is the tenant. Every table has `organization_id`. |
-| Who | `person`, `login_identity`, `household`, `household_member`, `guardianship`, `person_group`, `group_member`, `role_type`, `role_assignment`, `external_org` | One person, many hats. Groups (programs, teams, levels, committees) are the unit everything else targets. A role is scoped to a group or the whole club. |
+| Tenancy (cont.) | `external_ref` | Where a row came from in another system (a TeamSnap team id), so imports can rerun without duplicates. |
+| Who | `person`, `contact_point`, `household`, `household_member`, `guardianship`, `person_group`, `group_member`, `role_type`, `role_assignment`, `external_org` | One person, many hats. Groups (programs, teams, levels, committees) are the unit everything else targets. A role is scoped to a group or the whole club. |
 | Where | `facility`, `space_type`, `space`, `sport`, `season` | Spaces are typed and splittable: a half rink's parent is the full rink. |
 | When | `allocation_plan`, `allocation`, `allocation_owner`, `scheduled_session`, `session_eligible_group`, `session_participant`, `ice_trade` | The plan holds recurring blocks; blocks produce dated sessions. A session can be tentative until enough hosts and sign-ups. |
 | Buy and hold | `offering`, `price`, `entitlement` | One catalog. Every right (membership, pass, punch card, registration, guest pass, contract) is an entitlement. |
@@ -56,6 +58,23 @@ Conventions:
 - **One bill**: the Rivera house account for December by person. It includes Sam's half of Mites, Sam's hot chocolate and the guest fee for Chris, whom Alex nominated.
 - **Hats**: all 7 of Alex's roles and their scopes.
 
+## Real data: the TeamSnap import
+
+`pnpm db:import` loads Wissahickon's TeamSnap export into rinq_dev in place of the demo seed. The export holds real people's details, including minors, so:
+
+- The CSVs go in `data/private/` (`teamsnap-roster.csv`, `teamsnap-members.csv`). That folder is git-ignored. Never commit them.
+- The script prints counts only, never names.
+
+It is not meant to be complete. Anything doubtful is skipped and counted:
+
+- Guest placeholder rows, vendor accounts and rows without a name.
+- People with conflicting birthdates, impossible ages, adults on youth rosters or children on senior rosters.
+- Manager and owner roles where the team isn't clear.
+
+Spelling variants of one person ("Tom" / "Thomas", same email and last name) are merged. Minors get guardians from the contact columns, or from an adult whose email is on their row. Households form around shared guardians, so siblings end up together. Each household gets a house account.
+
+The acceptance checks (`pnpm db:accept`) run against the demo seed, not the import.
+
 ## Deferred on purpose
 
 These are not modeled yet. Each fits onto the current core without reshaping it.
@@ -69,7 +88,7 @@ These are not modeled yet. Each fits onto the current core without reshaping it.
 - Inventory for products, and point-of-sale devices
 - Games, opponents, officials and league standings
 - Lockers as a space, versus a locker rental entitlement
-- Auth tables (`user`, `session`, `account`, `verification`), which arrive with the auth library
+- Auth tables (`user`, `session`, `account`, `verification`), which arrive with Better Auth. A Better Auth user will link to a `person`; `contact_point` holds emails and phones as contact details only, never logins.
 
 ## Open questions
 
@@ -77,6 +96,5 @@ These are not modeled yet. Each fits onto the current core without reshaping it.
 2. **Splittable spaces blocking each other.** Booking the full rink should block both halves, and booking a half should block the full rink. This is not enforced in the database yet. Options: an exclusion constraint on a "space footprint", or a check in the app.
 3. **More than one site per club in v1?** `facility` allows it. Nothing else assumes one site, but nothing has been tested with two.
 4. **One person across clubs.** A person row belongs to one organization. Someone who skates at two RINQ clubs would be two people with the same login. Is that acceptable?
-5. **`login_identity` versus the auth library's tables.** Keep our table as the link from a person to logins, or let the auth library's `user` table play that role?
-6. **Who pays for a split-household child?** Sam's registration has no single billing account. The seed posts one charge per household from `billing_share_bp`. Is a split like that set per child, or per charge?
-7. Open questions already in docs 01 and 02 (guest limits, aging enforcement, mediation rules) are stored as `policy` settings for now.
+5. **Who pays for a split-household child?** Sam's registration has no single billing account. The seed posts one charge per household from `billing_share_bp`. Is a split like that set per child, or per charge?
+6. Open questions already in docs 01 and 02 (guest limits, aging enforcement, mediation rules) are stored as `policy` settings for now.

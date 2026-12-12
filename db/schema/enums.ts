@@ -8,7 +8,7 @@ import { pgEnum } from "drizzle-orm/pg-core";
 
 // People
 export const lifecycleStage = pgEnum("lifecycle_stage", ["lead", "engaged", "applied", "member", "former"]);
-export const loginKind = pgEnum("login_kind", ["email", "phone", "passkey"]);
+export const contactKind = pgEnum("contact_kind", ["email", "phone"]);
 export const householdRelationship = pgEnum("household_relationship", ["adult", "dependent"]);
 export const groupKind = pgEnum("group_kind", ["program", "team", "level", "committee", "parents_of", "staff_department", "custom"]);
 export const groupMembershipRule = pgEnum("group_membership_rule", ["manual", "rule"]);

@@ -2,6 +2,7 @@ CREATE TYPE "public"."account_policy" AS ENUM('pay_now', 'prepaid', 'credit');--
 CREATE TYPE "public"."account_standing" AS ENUM('good', 'reminded', 'charging_blocked', 'closed');--> statement-breakpoint
 CREATE TYPE "public"."allocation_kind" AS ENUM('program', 'shared', 'contract', 'public', 'closure', 'maintenance');--> statement-breakpoint
 CREATE TYPE "public"."charge_status" AS ENUM('pending', 'posted', 'voided');--> statement-breakpoint
+CREATE TYPE "public"."contact_kind" AS ENUM('email', 'phone');--> statement-breakpoint
 CREATE TYPE "public"."entitlement_status" AS ENUM('pending', 'active', 'waitlisted', 'expired', 'cancelled', 'used_up');--> statement-breakpoint
 CREATE TYPE "public"."fulfilled_by" AS ENUM('club', 'vendor');--> statement-breakpoint
 CREATE TYPE "public"."group_kind" AS ENUM('program', 'team', 'level', 'committee', 'parents_of', 'staff_department', 'custom');--> statement-breakpoint
@@ -10,7 +11,6 @@ CREATE TYPE "public"."group_membership_rule" AS ENUM('manual', 'rule');--> state
 CREATE TYPE "public"."household_relationship" AS ENUM('adult', 'dependent');--> statement-breakpoint
 CREATE TYPE "public"."invoice_status" AS ENUM('draft', 'issued', 'partially_paid', 'paid', 'void');--> statement-breakpoint
 CREATE TYPE "public"."lifecycle_stage" AS ENUM('lead', 'engaged', 'applied', 'member', 'former');--> statement-breakpoint
-CREATE TYPE "public"."login_kind" AS ENUM('email', 'phone', 'passkey');--> statement-breakpoint
 CREATE TYPE "public"."offering_kind" AS ENUM('membership', 'season_pass', 'program_registration', 'punch_card', 'ticket', 'guest_pass', 'locker', 'ice_contract', 'product', 'service');--> statement-breakpoint
 CREATE TYPE "public"."participant_role" AS ENUM('participant', 'host', 'coach', 'staff', 'official');--> statement-breakpoint
 CREATE TYPE "public"."participant_status" AS ENUM('signed_up', 'waitlisted', 'cancelled', 'checked_in', 'no_show');--> statement-breakpoint
@@ -20,6 +20,16 @@ CREATE TYPE "public"."plan_status" AS ENUM('draft', 'under_review', 'approved', 
 CREATE TYPE "public"."policy_kind" AS ENUM('access', 'capacity', 'guest', 'pricing', 'account', 'eligibility', 'activation', 'allocation', 'compliance', 'communication');--> statement-breakpoint
 CREATE TYPE "public"."session_status" AS ENUM('tentative', 'confirmed', 'cancelled', 'completed');--> statement-breakpoint
 CREATE TYPE "public"."trade_status" AS ENUM('offered', 'accepted', 'declined', 'in_mediation', 'resolved', 'withdrawn');--> statement-breakpoint
+CREATE TABLE "external_ref" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"source" text NOT NULL,
+	"external_id" text NOT NULL,
+	"entity_table" text NOT NULL,
+	"entity_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "organization" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name" text NOT NULL,
@@ -28,6 +38,17 @@ CREATE TABLE "organization" (
 	"template" text DEFAULT 'members_club' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "organization_slug_unique" UNIQUE("slug")
+);
+--> statement-breakpoint
+CREATE TABLE "contact_point" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"person_id" uuid NOT NULL,
+	"kind" "contact_kind" NOT NULL,
+	"value" text NOT NULL,
+	"label" text,
+	"is_primary" boolean DEFAULT false NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "external_org" (
@@ -45,6 +66,8 @@ CREATE TABLE "group_member" (
 	"group_id" uuid NOT NULL,
 	"person_id" uuid NOT NULL,
 	"source" "group_member_source" DEFAULT 'manual' NOT NULL,
+	"jersey_number" text,
+	"position" text,
 	"starts_on" date,
 	"ends_on" date,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
@@ -88,17 +111,6 @@ CREATE TABLE "household_member" (
 	CONSTRAINT "billing_share_range" CHECK ("household_member"."billing_share_bp" between 0 and 10000)
 );
 --> statement-breakpoint
-CREATE TABLE "login_identity" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"organization_id" uuid NOT NULL,
-	"person_id" uuid NOT NULL,
-	"kind" "login_kind" NOT NULL,
-	"value" text NOT NULL,
-	"is_primary" boolean DEFAULT false NOT NULL,
-	"verified_at" timestamp with time zone,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
 CREATE TABLE "person" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -106,8 +118,6 @@ CREATE TABLE "person" (
 	"last_name" text NOT NULL,
 	"preferred_name" text,
 	"date_of_birth" date,
-	"email" text,
-	"phone" text,
 	"lifecycle_stage" "lifecycle_stage" DEFAULT 'lead' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -417,6 +427,9 @@ CREATE TABLE "policy" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE "external_ref" ADD CONSTRAINT "external_ref_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "contact_point" ADD CONSTRAINT "contact_point_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "contact_point" ADD CONSTRAINT "contact_point_person_id_person_id_fk" FOREIGN KEY ("person_id") REFERENCES "public"."person"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_org" ADD CONSTRAINT "external_org_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_org" ADD CONSTRAINT "external_org_contact_person_id_person_id_fk" FOREIGN KEY ("contact_person_id") REFERENCES "public"."person"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "group_member" ADD CONSTRAINT "group_member_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -431,8 +444,6 @@ ALTER TABLE "household" ADD CONSTRAINT "household_primary_person_id_person_id_fk
 ALTER TABLE "household_member" ADD CONSTRAINT "household_member_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "household_member" ADD CONSTRAINT "household_member_household_id_household_id_fk" FOREIGN KEY ("household_id") REFERENCES "public"."household"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "household_member" ADD CONSTRAINT "household_member_person_id_person_id_fk" FOREIGN KEY ("person_id") REFERENCES "public"."person"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "login_identity" ADD CONSTRAINT "login_identity_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "login_identity" ADD CONSTRAINT "login_identity_person_id_person_id_fk" FOREIGN KEY ("person_id") REFERENCES "public"."person"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "person" ADD CONSTRAINT "person_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "person_group" ADD CONSTRAINT "person_group_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "person_group" ADD CONSTRAINT "person_group_parent_group_id_person_group_id_fk" FOREIGN KEY ("parent_group_id") REFERENCES "public"."person_group"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -508,13 +519,16 @@ ALTER TABLE "payment" ADD CONSTRAINT "payment_billing_account_id_billing_account
 ALTER TABLE "payment" ADD CONSTRAINT "payment_invoice_id_invoice_id_fk" FOREIGN KEY ("invoice_id") REFERENCES "public"."invoice"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "policy" ADD CONSTRAINT "policy_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "policy" ADD CONSTRAINT "policy_created_by_person_id_person_id_fk" FOREIGN KEY ("created_by_person_id") REFERENCES "public"."person"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "external_ref_organization_id_source_entity_table_external_id_index" ON "external_ref" USING btree ("organization_id","source","entity_table","external_id");--> statement-breakpoint
+CREATE INDEX "external_ref_entity_table_entity_id_index" ON "external_ref" USING btree ("entity_table","entity_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "contact_point_person_id_kind_value_index" ON "contact_point" USING btree ("person_id","kind","value");--> statement-breakpoint
+CREATE INDEX "contact_point_kind_value_index" ON "contact_point" USING btree ("kind","value");--> statement-breakpoint
 CREATE UNIQUE INDEX "group_member_group_id_person_id_index" ON "group_member" USING btree ("group_id","person_id");--> statement-breakpoint
 CREATE INDEX "group_member_person_id_index" ON "group_member" USING btree ("person_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "guardianship_guardian_person_id_minor_person_id_index" ON "guardianship" USING btree ("guardian_person_id","minor_person_id");--> statement-breakpoint
 CREATE INDEX "guardianship_minor_person_id_index" ON "guardianship" USING btree ("minor_person_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "household_member_household_id_person_id_index" ON "household_member" USING btree ("household_id","person_id");--> statement-breakpoint
 CREATE INDEX "household_member_person_id_index" ON "household_member" USING btree ("person_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "login_identity_kind_value_index" ON "login_identity" USING btree ("kind","value");--> statement-breakpoint
 CREATE INDEX "person_organization_id_last_name_index" ON "person" USING btree ("organization_id","last_name");--> statement-breakpoint
 CREATE UNIQUE INDEX "person_group_organization_id_name_index" ON "person_group" USING btree ("organization_id","name");--> statement-breakpoint
 CREATE INDEX "role_assignment_person_id_index" ON "role_assignment" USING btree ("person_id");--> statement-breakpoint
