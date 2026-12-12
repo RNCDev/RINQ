@@ -9,12 +9,20 @@ The design work for RINQ: a design system and desktop mockups of the first scree
 | File | What it is |
 |---|---|
 | `system/tokens.json` | Every token: colours for both themes, type, spacing, radius, shadow, sizes. Edit this file first. |
-| `system/tokens.css` | CSS custom properties and type classes generated from `tokens.json`. Switch themes with `data-theme="night"` on any element. |
+| `system/tokens.css` | CSS custom properties and type classes generated from `tokens.json` by `build_tokens.py`. Don't edit it by hand. Switch themes with `data-theme="night"` on any element. |
+| `system/build_tokens.py` | Regenerates `tokens.css`. Standard-library Python, no install. |
 | `system/components.css` | Plain-CSS components (`rq-` prefix) built on the tokens. |
 | `system/README.md` | The brand book: principles, voice, colour rules, type, spacing, layout, accessibility. |
 | `system/components/*.md` | Guidelines for each component. |
 
 The design system has a live, browsable version with component previews: <https://claude.ai/artifact/2GE5zH5jVxJiZ5nBvtSi5V>
+
+After editing `tokens.json`, regenerate the CSS:
+
+```sh
+python3 design/system/build_tokens.py          # rewrite tokens.css
+python3 design/system/build_tokens.py --check  # exit 1 if tokens.css is stale (for CI)
+```
 
 To use it in a page, load the fonts, then `tokens.css`, then `components.css`:
 
