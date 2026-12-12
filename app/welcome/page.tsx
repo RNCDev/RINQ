@@ -6,8 +6,7 @@ import { addDays, clock, colorOf, mondayOf, nowLocal, relativeDay, sheetPart, sh
 import { DEMO_COOKIE, demoCredentials, demoGateOn, demoToken, safeNext, sameText } from "@/lib/demo-gate";
 import { teamWeek, type CalSession } from "@/lib/schedule";
 import { EnterForm } from "./EnterForm";
-import { HeroPhotos } from "./HeroPhotos";
-import { HERO_PHOTOS } from "./photos";
+import { Icon } from "../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "RINQ · Wissahickon Skating Club demo" };
@@ -60,24 +59,41 @@ const label = (s: CalSession) => {
   return /league game$/i.test(s.title) ? `${t} · game` : t;
 };
 
-export default async function Welcome({ searchParams }: { searchParams: Promise<{ next?: string; photo?: string }> }) {
+export default async function Welcome({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const params = await searchParams;
   const next = safeNext(params.next);
   if (await signedIn()) redirect(next);
-  const start = Math.min(Math.max(Number(params.photo) || 1, 1), HERO_PHOTOS.length) - 1;
   const r = await rinkPreview();
   const fmt = (v: number) => v.toLocaleString("en-US");
 
   return (
     <main className="welcome">
-      <HeroPhotos start={start} />
+      <div className="hero">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="hero__img" src="/hero/wsc-rink-illustrated-bond.jpg" alt="An illustrated, empty Wissahickon rink at dusk, warm light through the far windows" />
+        <div className="hero__shade" aria-hidden="true" />
+        <p className="hero__credit">
+          Illustration adapted from a photo by{" "}
+          <a href="https://commons.wikimedia.org/wiki/File:Wissahickon_Skating_Club_interior.jpg">Peetlesnumber1</a>,{" "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
+        </p>
+      </div>
       <div className="welcome__body">
+        <div className="welcome__rink" aria-hidden="true" />
         <div className="welcome__club">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="welcome__seal" src="/brand/wsc-seal.png" alt="Wissahickon Skating Club, established 1956" width={120} height={120} />
           <p className="welcome__place">Chestnut Hill, PA</p>
         </div>
         <EnterForm next={next} />
+        <div className="welcome__for">
+          <span className="welcome__label">Built for</span>
+          <ul className="welcome__roles">
+            <li><Icon name="shield" size={16} /> Club office</li>
+            <li><Icon name="users" size={16} /> Team managers</li>
+            <li><Icon name="car" size={16} /> Families</li>
+          </ul>
+        </div>
         {r && (
           <dl className="welcome__stats">
             <div><dt>Skaters and families</dt><dd>{fmt(r.people)}</dd></div>
