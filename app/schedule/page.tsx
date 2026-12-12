@@ -27,10 +27,12 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const pickedTeam = teams.find((t) => t.id === q.team);
   const view: View = q.view === "rink" || (q.view === "team" && q.team === "all") ? "rink"
     : q.view === "team" ? "team" : "my";
-  const team = view === "team" ? pickedTeam ?? teams.find((t) => t.mine) ?? teams[0] ?? null : null;
+  // A team id that has no ice (off-season, or unknown) shows an empty week with a note; never another team.
+  const team = view === "team" ? (q.team ? pickedTeam ?? null : teams.find((t) => t.mine) ?? teams[0] ?? null) : null;
+  const noIceTeam = view === "team" && !team;
 
   const [sessions, blocks, upcoming] = await Promise.all([
-    view === "my" ? mySessions(me.id, me.organizationId, monday, 7) : teamWeek(me.organizationId, monday, view === "rink" ? null : team?.id ?? null),
+    view === "my" ? mySessions(me.id, me.organizationId, monday, 7) : noIceTeam ? Promise.resolve([] as CalSession[]) : teamWeek(me.organizationId, monday, view === "rink" ? null : team!.id),
     team ? teamBlocks(team.id) : Promise.resolve([]),
     view === "my" ? mySessions(me.id, me.organizationId, today, 8) : Promise.resolve([] as CalSession[]),
   ]);
@@ -163,6 +165,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           </section>
         ) : (
           <>
+            {noIceTeam && (
+              <p className="muted" style={{ margin: 0 }}>That team has no ice in this season&apos;s plan. Pick a team below, or see the whole rink.</p>
+            )}
             {view === "team" && (
               <div className="toolbar">
                 <TeamPicker teams={teams} value={team?.id ?? ""} week={monday} />
@@ -187,7 +192,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                     </div>
                     <div className="week__list">
                       {list.length === 0 && <span className="week__none">No ice</span>}
-                      {list.map((s) => <Event key={s.id} s={s} today={today} nowMin={nowMin} label={view === "rink" ? shortTitle(s.title) : s.title.match(/league game$/) ? "League game" : s.kind === "shared" ? shortTitle(s.title) : "Practice"} />)}
+                      {list.map((s) => <Event key={s.id} s={s} today={today} nowMin={nowMin} label={view === "rink" ? shortTitle(s.title) : / league game$/.test(s.title) ? "League game" : / practice$/.test(s.title) ? "Practice" : shortTitle(s.title)} />)}
                     </div>
                   </div>
                 );

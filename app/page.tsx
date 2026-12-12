@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { clock, colorOf, mondayOf, nowLocal, relativeDay, shortTitle } from "@/lib/cal";
 import { accounts, clubStats, divisions, hats, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
-import { mySessions } from "@/lib/schedule";
+import { mySessions, scheduledTeams } from "@/lib/schedule";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "./AppBar";
 import { toggleSignup } from "./schedule/actions";
@@ -16,10 +16,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const me = await requirePerson();
   const { welcome } = await searchParams;
   const { today } = nowLocal();
-  const [org, myHats, teams, family, accts, managed, upcoming, week, household] = await Promise.all([
+  const [org, myHats, teams, family, accts, managed, upcoming, week, household, iced] = await Promise.all([
     organizationName(me.organizationId), hats(me.id), myTeams(me.id), kids(me.id), accounts(me.id), managedTeams(me.id),
     mySessions(me.id, me.organizationId, today, 8), mySessions(me.id, me.organizationId, mondayOf(today), 7), householdPeople(me.id),
+    scheduledTeams(me.organizationId, me.id),
   ]);
+  const hasIce = new Set(iced.map((t) => t.id));
+  const teamLink = (id: string, name: string) => hasIce.has(id)
+    ? <Link href={`/schedule?view=team&team=${id}`}>{name}</Link>
+    : <span>{name} <span className="small muted">· no ice this season</span></span>;
   const seesClub = myHats.some((h) => h.tier === "governance" || h.tier === "staff");
   const [stats, divs, noGuardian] = seesClub
     ? await Promise.all([clubStats(me.organizationId), divisions(me.organizationId), minorsWithoutGuardian(me.organizationId)])
@@ -125,7 +130,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
                     <tbody>
                       {managed.map((t) => (
                         <tr key={t.teamId}>
-                          <td><Link href={`/schedule?view=team&team=${t.teamId}`}>{t.team}</Link></td><td>{t.roles}</td><td className="rq-num">{t.players}</td><td className="rq-num">{t.minors}</td>
+                          <td>{teamLink(t.teamId, t.team)}</td><td>{t.roles}</td><td className="rq-num">{t.players}</td><td className="rq-num">{t.minors}</td>
                           <td className="rq-num">{t.minors ? <span className={`rq-badge ${t.withGuardian >= t.minors ? "rq-badge--ok" : "rq-badge--warn"}`}>{t.withGuardian} of {t.minors}</span> : "—"}</td>
                         </tr>
                       ))}
@@ -162,7 +167,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
                     <tbody>
                       {teams.map((t) => (
                         <tr key={t.teamId}>
-                          <td><Link href={`/schedule?view=team&team=${t.teamId}`}>{t.team}</Link>{t.parent && <span className="rq-table__sub">{t.parent}</span>}</td>
+                          <td>{teamLink(t.teamId, t.team)}{t.parent && <span className="rq-table__sub">{t.parent}</span>}</td>
                           <td className="rq-reading">{t.jersey ?? "—"}</td><td>{t.position ?? "—"}</td><td className="rq-num">{t.rosterSize}</td>
                         </tr>
                       ))}
