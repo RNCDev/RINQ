@@ -20,3 +20,30 @@
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .empty { color: var(--ink-muted); font-size: 13px; }
 .grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+/* Schedule */
+.weeknav { display: flex; gap: var(--space-2); }
+.weeknav [aria-disabled] { opacity: 0.5; pointer-events: none; }
+.teambar { display: flex; gap: var(--space-6); align-items: flex-end; flex-wrap: wrap; margin-top: var(--space-5); }
+.teampicker { min-width: 320px; margin: 0; }
+.blocks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: baseline; font-size: 13px; padding-bottom: var(--space-2); }
+.blocks__item { font-family: var(--font-mono); font-size: 12px; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-5); }
+.week__day { border: 1px solid var(--line); background: var(--surface-card); min-height: 320px; display: flex; flex-direction: column; }
+.week__day--today { border-color: var(--aurora-ink); box-shadow: inset 0 3px 0 var(--aurora-ink); }
+.week__head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-3); border-bottom: 1px solid var(--line); background: var(--surface-sunken); }
+.week__date { font: 500 15px/20px var(--font-display); }
+.week__list { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); }
+.week__list .rq-event { overflow-wrap: anywhere; }
+.cal-meta { font-size: 12px; line-height: 16px; margin-top: 2px; }
+.cal-why { font-weight: 600; }
+.cal-past { opacity: 0.55; }
+.cal-cancelled .rq-event__title { text-decoration: line-through; }
+.cal-cancelled { opacity: 0.7; }
+.cal-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
+.cal-actions form { margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-4); font-size: 13px; color: var(--ink-muted); }
+.legend__item { display: inline-flex; align-items: center; gap: var(--space-2); }
+.legend__swatch { width: 14px; height: 14px; border: 1px solid; display: inline-block; }
+.legend__swatch--tentative { border-style: dashed; border-color: var(--ink-muted); background: var(--surface-card); }
+a.rq-tab { text-decoration: none; display: inline-flex; align-items: center; }

@@ -13,6 +13,7 @@
     "db:diagram": "tsx db/diagram.ts",
     "db:check": "drizzle-kit check && tsx db/diagram.ts --check",
     "db:import": "tsx db/import-teamsnap.ts",
+    "db:schedule": "tsx db/sample-schedule.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start"

@@ -11,6 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { createClubBase, resetDatabase } from "./base";
+import { generateSampleSchedule } from "./sample-schedule";
 import { db, sqlClient } from "./client";
 import * as s from "./schema";
 
@@ -353,6 +354,10 @@ async function main() {
   console.log(`  skipped rows/people:`);
   for (const [why, n] of skipped) console.log(`    ${why.padEnd(26)} ${n}`);
   console.log(`    ${"unclear manager/owner role".padEnd(26)} ${rolesSkipped}`);
+
+  // TeamSnap has no ice times: lay down a sample plan so the schedule pages have something to show.
+  const plan = await generateSampleSchedule();
+  console.log(`  SAMPLE ice plan (generated, not from TeamSnap): ${plan.allocations} weekly blocks, ${plan.sessions} dated sessions`);
 }
 
 main().then(() => sqlClient.end()).catch(async (e) => {

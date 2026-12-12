@@ -11,6 +11,7 @@ pnpm install
 pnpm db:migrate                   # apply db/migrations
 pnpm db:seed                      # wipe and load Wissahickon + the Alex case (rinq_dev only)
 pnpm db:import                    # or: wipe and load the real TeamSnap export (see below)
+pnpm db:schedule                  # regenerate the SAMPLE ice plan for the imported teams
 pnpm db:accept                    # run the acceptance queries
 pnpm db:studio                    # browse the data at https://local.drizzle.studio
 ```
@@ -60,7 +61,7 @@ Conventions:
 
 ## Real data: the TeamSnap import
 
-`pnpm db:import` loads Wissahickon's TeamSnap export into rinq_dev in place of the demo seed. The export holds real people's details, including minors, so:
+`pnpm db:import` loads Wissahickon's TeamSnap export into rinq_dev in place of the demo seed. TeamSnap has rosters but no ice times, so the import ends by running `db/sample-schedule.ts`, which invents a weekly plan (one allocation_plan named "Sample ice plan (generated)") and dates it across the season. Rerun it alone with `pnpm db:schedule`. The export holds real people's details, including minors, so:
 
 - The CSVs go in `data/private/` (`teamsnap-roster.csv`, `teamsnap-members.csv`). That folder is git-ignored. Never commit them.
 - The script prints counts only, never names.
