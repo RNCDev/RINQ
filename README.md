@@ -23,3 +23,11 @@ The site opens on a development-only **log in as** page: pick a persona and you 
 | `lib/` | Session, personas and read queries |
 | `db/` | Drizzle schema, migrations, seed, import, diagrams |
 | `design/` | The Rink Light design system (the app imports its CSS) |
+
+## Demo deploy (Fly.io)
+
+The demo runs at https://rinq-demo.fly.dev (app `rinq-demo`, Postgres `rinq-demo-db`, region iad), built from the `Dockerfile` with `fly deploy`.
+
+- The whole site is behind one username and password (`proxy.ts`), read from the `DEMO_USER` and `DEMO_PASSWORD` secrets. With either one missing in production, the site answers 503.
+- "Log in as" is switched on with `RINQ_DEV_LOGIN=1`. The persona list comes from the `RINQ_PERSONAS` secret (the JSON in `data/private/personas.json`), so no private file goes into the image.
+- The database is a copy of the local import. To refresh it, dump `rinq_dev`, then restore it over a `fly proxy 15432:5432 -a rinq-demo-db` tunnel.

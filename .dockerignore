@@ -1,0 +1,8 @@
+.env
+.env.*
+data/private
+node_modules
+.next
+.git
+.playwright-mcp
+*.log

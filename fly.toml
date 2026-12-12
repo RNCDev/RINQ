@@ -1,0 +1,17 @@
+# RINQ demo on Fly.io. Secrets (set with `fly secrets`): DATABASE_URL, DEMO_USER,
+# DEMO_PASSWORD, RINQ_PERSONAS, RINQ_DEV_LOGIN. The whole site sits behind the demo gate.
+app = "rinq-demo"
+primary_region = "iad"
+
+[build]
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
