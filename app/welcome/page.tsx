@@ -76,13 +76,10 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
           <span className="welcome__logo">RINQ</span>
           <span className="welcome__for">for Wissahickon Skating Club</span>
         </div>
-        <div className="welcome__pitch">
-          <p className="welcome__eyebrow">Chestnut Hill, Philadelphia · on ice since 1956</p>
-          <h1 className="welcome__title">More time on the ice. Less time chasing it.</h1>
-          <p className="welcome__sub">
-            One home for Wissahickon&apos;s ice plan, teams and families. The office stops juggling spreadsheets,
-            managers stop hunting for hosts, and every parent knows where to be.
-          </p>
+        <div className="welcome__club">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="welcome__seal" src="/brand/wsc-seal.png" alt="Wissahickon Skating Club, established 1956" width={120} height={120} />
+          <p className="welcome__eyebrow">Chestnut Hill, Philadelphia</p>
         </div>
         <EnterForm next={next} />
         {r && (

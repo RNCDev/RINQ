@@ -22,5 +22,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Static files and the hero photo load without the cookie; everything else is gated.
-  matcher: ["/((?!_next/|favicon.ico|icon.svg|hero/).*)"],
+  matcher: ["/((?!_next/|favicon.ico|icon.svg|hero/|brand/).*)"],
 };

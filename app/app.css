@@ -107,7 +107,9 @@ a { color: var(--link); }
 .welcome__brand { display: flex; align-items: baseline; gap: var(--space-3); }
 .welcome__logo { font: 500 22px/1 var(--font-display); letter-spacing: 0.14em; }
 .welcome__for { font-size: 13px; color: var(--on-nav-muted); }
-.welcome__eyebrow { margin: 0 0 var(--space-3); font: 500 11px/16px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--aurora); }
+.welcome__club { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
+.welcome__seal { width: 120px; height: 120px; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35)); }
+.welcome__eyebrow { margin: 0; font: 500 11px/16px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--aurora); }
 .welcome__title { margin: 0; font: 400 40px/44px var(--font-display); letter-spacing: -0.02em; text-wrap: balance; }
 .welcome__sub { margin: var(--space-4) 0 0; font-size: 16px; line-height: 24px; color: var(--on-nav-muted); max-width: 440px; }
 .enter { gap: var(--space-4); color: var(--ink); box-shadow: var(--shadow-overlay); }
