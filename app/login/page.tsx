@@ -25,8 +25,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <>
       <AppBar who={me ?? undefined} current="login" />
       <main className="page">
-        <PageHead eyebrow="Development · log in as" title="Who are you today?"
-          sub="Pick a person to see RINQ the way they do. No password: this page only exists in development." />
+        <PageHead eyebrow="Demo · log in as" title="Who are you today?"
+          sub="Pick a person to see RINQ the way they do: the club office, a player who runs a team, or a parent with kids on the ice." />
         {error === "unknown" && <p className="formerror" role="alert">That person isn&apos;t in this database.</p>}
         <div className="grid grid--2">
           {personas.map((p, i) => (
@@ -59,11 +59,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <span className="muted">Set up yourself and your household, then come straight in.</span>
           </Link>
         </div>
-        <p className="small muted">
+        {process.env.NODE_ENV !== "production" && <p className="small muted">
           {source === "private"
             ? "Using data/private/personas.json with the TeamSnap import (pnpm db:import)."
             : "Using the demo personas. Run pnpm db:seed if they show as missing."}
-        </p>
+        </p>}
       </main>
     </>
   );
