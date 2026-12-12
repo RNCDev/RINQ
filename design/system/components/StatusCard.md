@@ -1,0 +1,8 @@
+# StatusCard
+
+The basic container: `surface-card`, a 1px `line` border, square corners, `space-5` (24px) padding and **no shadow**. The head row holds a `heading-2` title and an optional badge. Readings below are `rq-kv` rows: a muted label on the left and a monospace value on the right.
+
+- `rq-card--attention`: warn tint with a `warn-ink` border, for something a person must act on. Use one or two per page at most.
+- `rq-card--selected`: a 2px `aurora-ink` border, for a chosen option (for example, the program being registered).
+- `rq-card--locked`: dashed border on `surface-sunken`, for something unavailable. Always say why ("Sam is 8. This team is for ages 9–10.").
+- `rq-kv--warn` / `rq-kv--bad` colour a reading that is out of range. Put the words in the value too ("38 psi · low").

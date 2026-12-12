@@ -1,0 +1,113 @@
+/* RINQ design system: generated from tokens.json. Edit tokens.json, then regenerate. */
+/* Fonts (Google): Space Grotesk 400/500, Inter 400/500/600, JetBrains Mono 400/500 */
+
+:root, [data-theme="light"] {
+  --surface-page: #FFFFFF;
+  --surface-card: #FFFFFF;
+  --surface-sunken: #F3F6F8;
+  --surface-nav: #050B1A;
+  --line: #D5DCE3;
+  --line-strong: #7D8B9D;
+  --ink: #0A1628;
+  --ink-muted: #56657A;
+  --on-nav: #E8F4F8;
+  --on-nav-muted: #93A8C2;
+  --aurora: #00FF87;
+  --on-aurora: #04130C;
+  --aurora-ink: #008F4C;
+  --ice: #00D4FF;
+  --violet: #7B2FBE;
+  --link: #00668F;
+  --focus-ring: #00668F;
+  --ok-ink: #00703C;
+  --ok-tint: #DFFBEA;
+  --warn-ink: #8A5300;
+  --warn-tint: #FFF2D6;
+  --bad-ink: #B4233C;
+  --bad-tint: #FDE6EA;
+  --info-ink: #00668F;
+  --info-tint: #DDF6FD;
+  --prog-blue-tint: #E3ECFF;
+  --prog-blue-ink: #1D4ED8;
+  --prog-violet-tint: #F0E6FA;
+  --prog-violet-ink: #6A27A8;
+  --prog-teal-tint: #DDF6F2;
+  --prog-teal-ink: #0F766E;
+  --prog-orange-tint: #FDEBDD;
+  --prog-orange-ink: #A6460C;
+  --prog-pink-tint: #FBE4F2;
+  --prog-pink-ink: #A21C6B;
+  --prog-slate-tint: #E8EDF2;
+  --prog-slate-ink: #3F4C5E;
+  --shadow-overlay: 0 12px 32px rgba(5,11,26,0.16), 0 0 0 1px rgba(5,11,26,0.08);
+}
+
+[data-theme="night"] {
+  --surface-page: #050B1A;
+  --surface-card: #0D1830;
+  --surface-sunken: #122142;
+  --line: #22345A;
+  --line-strong: #5A6F96;
+  --ink: #E8F4F8;
+  --ink-muted: #93A8C2;
+  --aurora-ink: #00FF87;
+  --link: #00D4FF;
+  --focus-ring: #00D4FF;
+  --ok-ink: #00FF87;
+  --ok-tint: #0A2A22;
+  --warn-ink: #FFC857;
+  --warn-tint: #2B2412;
+  --bad-ink: #FF7A8A;
+  --bad-tint: #2E1220;
+  --info-ink: #00D4FF;
+  --info-tint: #08263A;
+  --prog-blue-tint: #0F2147;
+  --prog-blue-ink: #8FB3FF;
+  --prog-violet-tint: #24123F;
+  --prog-violet-ink: #C9A2F0;
+  --prog-teal-tint: #0A2B2B;
+  --prog-teal-ink: #5EE6D0;
+  --prog-orange-tint: #2E1A0C;
+  --prog-orange-ink: #FFB27A;
+  --prog-pink-tint: #2E1226;
+  --prog-pink-ink: #FF9BD2;
+  --prog-slate-tint: #1A2638;
+  --prog-slate-ink: #B7C4D6;
+  --shadow-overlay: 0 12px 32px rgba(0,0,0,0.55), 0 0 0 1px rgba(232,244,248,0.10);
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-none: 0px;
+  --radius-dot: 999px;
+  --control-h: 44px;
+  --control-h-sm: 36px;
+  --nav-h: 64px;
+  --strip-h: 2px;
+  --content-max: 1440px;
+  --aside-w: 360px;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.display-xl { font-family: var(--font-display); font-size: 56px; line-height: 60px; font-weight: 400; letter-spacing: -0.02em; }
+.display-lg { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 400; letter-spacing: -0.02em; }
+.heading-1 { font-family: var(--font-display); font-size: 28px; line-height: 34px; font-weight: 400; letter-spacing: -0.02em; }
+.heading-2 { font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 400; letter-spacing: -0.01em; }
+.heading-3 { font-family: var(--font-display); font-size: 16px; line-height: 22px; font-weight: 500; letter-spacing: -0.01em; }
+.body-lg { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 22px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 14px; line-height: 22px; font-weight: 600; }
+.small { font-family: var(--font-sans); font-size: 13px; line-height: 20px; font-weight: 400; }
+.label { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
+.reading { font-family: var(--font-mono); font-size: 14px; line-height: 20px; font-weight: 500; }
+.reading-lg { font-family: var(--font-mono); font-size: 24px; line-height: 30px; font-weight: 400; }
