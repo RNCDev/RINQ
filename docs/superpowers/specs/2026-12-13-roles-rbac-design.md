@@ -68,7 +68,7 @@ Messaging adds its permissions (posting to a group, reading the club inbox) when
 
 - `role_type` (the Role): add `is_system boolean not null default false` (the Club admin role), `retired_at timestamptz` (retired roles grant nothing and can't be assigned; existing assignments stay visible as retired). Keep `key`, `name`, `tier` (Category), `description`.
 - `role_permission` (new): `organization_id`, `role_type_id` → role_type, `permission` text (a catalog key), `created_at`; unique `(role_type_id, permission)`. Unknown keys are ignored by `can()`.
-- `role_assignment`: add `created_by_person_id` and `ended_by_person_id` (→ person, nullable). Null means it came from import or seed. Ending an assignment sets `ends_on` (to today) and `ended_by_person_id`; assignments are never deleted from the screen.
+- `role_assignment`: add `created_by_person_id` and `ended_by_person_id` (→ person, nullable). Null means it came from import or seed. Ending an assignment sets `ends_on` to yesterday (an `ends_on` of today still grants, matching existing queries) and `ended_by_person_id`; assignments are never deleted from the screen.
 - `audit_event` (new, general purpose, later features reuse it): `organization_id`, `actor_person_id`, `action` text (e.g. `role.create`, `role.update`, `role.permissions`, `role.retire`, `assignment.create`, `assignment.end`), `entity` text, `entity_id` uuid, `before` jsonb, `after` jsonb, `at` timestamptz default now(); index `(organization_id, at desc)`.
 
 ### The check (`lib/rbac.ts`)
