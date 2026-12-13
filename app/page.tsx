@@ -1,208 +1,167 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
-import { clock, colorOf, mondayOf, nowLocal, relativeDay, shortTitle } from "@/lib/cal";
-import { accounts, clubStats, divisions, hats, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
-import { mySessions, scheduledTeams } from "@/lib/schedule";
-import { requirePerson } from "@/lib/session";
-import { AppBar } from "./AppBar";
-import { toggleSignup } from "./schedule/actions";
-import { Avatar, countdown, Insight, PageHead, usd } from "./ui";
+import { sqlClient as sql } from "@/db/client";
+import { addDays, clock, colorOf, timeSpan, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, WEEKDAYS_LONG, weekdayOf, monthDay } from "@/lib/cal";
+import { DEMO_COOKIE, demoCredentials, demoGateOn, demoToken, safeNext, sameText } from "@/lib/demo-gate";
+import { teamWeek, type CalSession } from "@/lib/schedule";
+import { NEWS, nextPublicSkate } from "@/lib/club";
+import { EnterForm } from "./welcome/EnterForm";
+import { NewsTicker } from "./welcome/NewsTicker";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "RINQ · Wissahickon Skating Club demo" };
 
-const standingBadge: Record<string, string> = { good: "rq-badge--ok", reminded: "rq-badge--warn", charging_blocked: "rq-badge--bad", closed: "" };
-const standingText: Record<string, string> = { good: "Good standing", reminded: "Reminder sent", charging_blocked: "Charging paused", closed: "Closed" };
+async function signedIn() {
+  if (!demoGateOn()) return true;
+  const creds = demoCredentials();
+  const cookie = (await cookies()).get(DEMO_COOKIE)?.value;
+  return Boolean(creds && cookie && sameText(cookie, await demoToken(creds)));
+}
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
-  const me = await requirePerson();
-  const { welcome } = await searchParams;
-  const { today } = nowLocal();
-  const [org, myHats, teams, family, accts, managed, upcoming, week, household, iced] = await Promise.all([
-    organizationName(me.organizationId), hats(me.id), myTeams(me.id), kids(me.id), accounts(me.id), managedTeams(me.id),
-    mySessions(me.id, me.organizationId, today, 8), mySessions(me.id, me.organizationId, mondayOf(today), 7), householdPeople(me.id),
-    scheduledTeams(me.organizationId, me.id),
-  ]);
-  const hasIce = new Set(iced.map((t) => t.id));
-  const teamLink = (id: string, name: string) => hasIce.has(id)
-    ? <Link href={`/schedule?view=team&team=${id}`}>{name}</Link>
-    : <span>{name} <span className="small muted">· no ice this season</span></span>;
-  const seesClub = myHats.some((h) => h.tier === "governance" || h.tier === "staff");
-  const [stats, divs, noGuardian] = seesClub
-    ? await Promise.all([clubStats(me.organizationId), divisions(me.organizationId), minorsWithoutGuardian(me.organizationId)])
-    : [null, [], 0];
+/** The club's ice plan for today and tomorrow: nothing about a person shows before sign-in. */
+async function rinkPreview() {
+  try {
+    const [row] = await sql<{ org: string }[]>`select id as org from organization order by created_at limit 1`;
+    if (!row?.org) return null;
+    const { today, minute } = nowLocal();
+    const tomorrow = addDays(today, 1);
+    const monday = mondayOf(today);
+    const weeks = mondayOf(tomorrow) === monday ? [monday] : [monday, mondayOf(tomorrow)];
+    const all = (await Promise.all(weeks.map((m) => teamWeek(row.org, m, null)))).flat()
+      .filter((s) => s.status !== "cancelled" && (s.day === today || s.day === tomorrow))
+      .sort((a, b) => a.day.localeCompare(b.day) || a.startMin - b.startMin);
+    return {
+      today,
+      minute,
+      days: [today, tomorrow].map((day) => ({ day, sessions: all.filter((s) => s.day === day) })),
+    };
+  } catch {
+    return null;
+  }
+}
 
-  const first = me.preferredName ?? me.firstName;
-  const kidName = new Map(family.map((k) => [k.id, k.firstName]));
-  const kidColor = new Map(family.map((k) => [k.id, colorOf(k.division)]));
-  const whoFor = (why: string[]) => why.filter((w) => kidName.has(w)).map((w) => kidName.get(w)).join(" and ") || null;
-  const now = Date.now();
-  const next = upcoming.find((s) => s.status !== "cancelled" && new Date(s.startsAt).getTime() > now);
-  const atRisk = upcoming.find((s) => s.kind === "shared" && s.status === "tentative" && !s.past && s.why.includes("you") && s.hosts < s.minHosts);
-  const liveWeek = week.filter((s) => s.status !== "cancelled");
-  const people = new Set(liveWeek.flatMap((s) => [...s.why.filter((w) => kidName.has(w)), ...(s.why.some((w) => w === "you" || w === "manage") ? ["me"] : [])]));
-  const isNew = welcome === "1" || (!teams.length && !family.length && !managed.length && !myHats.length);
-  const others = household.filter((p) => p.id !== me.id);
+/**
+ * Public screen, before sign-in: team names can hold a coach's or player's name, so keep
+ * only words known to be safe (ages, levels, colours, programme words) and drop the rest.
+ */
+const SAFE = new Set(["aa", "a", "b", "c", "ot", "red", "white", "blue", "advanced", "intermediate", "cross", "half", "full",
+  "ice", "senior", "mixed", "skates", "skate", "adult", "hockey", "clinic", "learn", "to", "play", "open", "public"]);
+const label = (s: CalSession) => {
+  const words = shortTitle(s.title).replace(/\s*\([^)]*\)/g, "").split(/\s+/)
+    .filter((w) => /^\d+U?$/i.test(w) || SAFE.has(w.toLowerCase()))
+    .map((w) => (/^\d+$/.test(w) ? `${w}U` : w));
+  const t = words.join(" ") || "Ice time";
+  return /league game$/i.test(s.title) ? `${t} · game` : t;
+};
+
+type Preview = NonNullable<Awaited<ReturnType<typeof rinkPreview>>>;
+
+/** Today's and tomorrow's ice, as a list. */
+function IcePlan({ r }: { r: Preview }) {
+  return (
+    <section className="plan" aria-label="Today and tomorrow at the rink">
+      <div className="plan__scroll">
+        {r.days.map((d, i) => (
+          <div key={d.day} className={`plan__day plan__day--${i === 0 ? "today" : "tomorrow"}`}>
+            <h2 className="plan__head">
+              <span>{relativeDay(d.day, r.today)}</span>
+              <span className="plan__date">{WEEKDAYS_LONG[weekdayOf(d.day)]}, {monthDay(d.day)}</span>
+            </h2>
+            {d.sessions.length === 0 ? (
+              <p className="plan__none">No ice booked.</p>
+            ) : (
+              <ul className="plan__list">
+                {d.sessions.map((s) => {
+                  const part = sheetPart(s.space);
+                  const done = d.day === r.today && s.endMin <= r.minute;
+                  const now = d.day === r.today && s.startMin <= r.minute && s.endMin > r.minute;
+                  return (
+                    <li key={s.id} className={`plan__row prog--${colorOf(s.division)}${done ? " is-done" : ""}${now ? " is-now" : ""}`}>
+                      <span className="plan__time">{clock(s.startMin)}</span>
+                      <span className="plan__what">
+                        <strong>{label(s)}</strong>
+                        <span>{part === "full" ? "Full sheet" : `${part === "east" ? "East" : "West"} half`}{now ? ", on the ice now" : ""}{s.status === "tentative" ? ", tentative" : ""}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default async function Welcome({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const params = await searchParams;
+  const next = safeNext(params.next);
+  // The hero is also the club's public front page, so it shows to everyone; signed-in visitors get a way in instead of the form.
+  const inside = await signedIn();
+  const r = await rinkPreview();
+  const { today, minute } = nowLocal();
+  const skate = nextPublicSkate(today, minute);
+  const news = NEWS.slice(0, 5).map((n) => ({ slug: n.slug, title: n.title, tag: n.tag, when: monthDay(n.date) }));
 
   return (
-    <>
-      <AppBar who={me} current="home" />
-      <main className="page">
-        <PageHead
-          eyebrow={org}
-          title={`Hi, ${first}`}
-          sub={liveWeek.length
-            ? `This week: ${liveWeek.length} ${liveWeek.length === 1 ? "session" : "sessions"} across ${people.size} ${people.size === 1 ? "person" : "people"}.`
-            : "Nothing on the ice for you this week."}
-        >
-          {others.length > 0 && (
-            <span className="rq-avatars" role="img" aria-label={`Your household: ${household.map((p) => p.firstName).join(", ")}`}>
-              <Avatar first={first} last={me.lastName} />
-              {others.map((p) => <Avatar key={p.id} first={p.firstName} last={p.lastName} color={kidColor.get(p.id) ?? "slate"} />)}
-            </span>
+    <main className="welcome">
+      <div className="hero">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="hero__img" src="/hero/wsc-rink-illustrated-bond.jpg" alt="An illustrated, empty Wissahickon rink at dusk, warm light through the far windows" />
+        <div className="hero__shade" aria-hidden="true" />
+        <p className="hero__credit">
+          Illustration adapted from a photo by{" "}
+          <a href="https://commons.wikimedia.org/wiki/File:Wissahickon_Skating_Club_interior.jpg">Peetlesnumber1</a>,{" "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
+        </p>
+      </div>
+
+      <aside className="side" data-theme="night">
+        <header className="side__club">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="side__seal" src="/brand/wsc-seal.png" alt="Wissahickon Skating Club seal" width={180} height={180} />
+          <div className="side__name">
+            <p className="side__title">Wissahickon Skating Club</p>
+            <p className="side__place">Chestnut Hill <span className="side__star" aria-hidden="true">★</span><span className="sr-only">, since</span> 1956</p>
+            <Link href="/about" className="side__more">About the club →</Link>
+          </div>
+        </header>
+
+        <div className="side__body">
+          {skate && (
+            <Link href={`/calendar${skate.day === today ? "" : `?start=${skate.day}`}`} className="side__next">
+              <span className="side__label">Next public skate</span>
+              <span className="side__nextday">{relativeDay(skate.day, today)}<span className="side__nextdate">, {monthDay(skate.day)}</span></span>
+              <span className="side__nexttime">{timeSpan(skate.startMin, skate.endMin)} · tickets at the door</span>
+              <span className="side__arrow" aria-hidden="true">→</span>
+            </Link>
           )}
-          {!liveWeek.length && seesClub
-            ? <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
-            : <Link className="rq-btn" href="/schedule">See your week</Link>}
-        </PageHead>
-
-        {(isNew || next || atRisk || noGuardian > 0) && (
-          <div className="insights">
-            {isNew && (
-              <Insight tone="info" icon="spark" eyebrow="Welcome to RINQ" title="Your account is set up"
-                text="When a coach or the front desk adds you or your kids to a roster, your ice shows up here and on your schedule." />
-            )}
-            {next && (
-              <Insight tone="ok" icon="clock"
-                eyebrow={[relativeDay(next.day, today), countdown(new Date(next.startsAt).getTime() - now)].filter(Boolean).join(" · ")}
-                title={<>{whoFor(next.why) ? `${whoFor(next.why)}, ` : ""}{shortTitle(next.title)} at {clock(next.startMin)}</>}
-                text={<>{next.space}{next.why.includes("manage") ? " · you manage this team" : ""}</>} />
-            )}
-            {atRisk && (
-              <Insight tone="bad" icon="alert"
-                eyebrow={`${relativeDay(atRisk.day, today)} ${clock(atRisk.startMin)} · needs a host`}
-                title={`${shortTitle(atRisk.title)} has no host`}
-                text={`${atRisk.signups} signed up. It is cancelled unless someone hosts.`}
-                action={
-                  <form action={toggleSignup}>
-                    <input type="hidden" name="sessionId" value={atRisk.id} />
-                    <input type="hidden" name="role" value="host" />
-                    <button className="rq-btn rq-btn--primary" type="submit">I&apos;ll host this skate</button>
-                  </form>
-                } />
-            )}
-            {noGuardian > 0 && (
-              <Insight tone="warn" icon="shield" eyebrow="Rosters"
-                title={`${noGuardian} ${noGuardian === 1 ? "minor has" : "minors have"} no guardian on file`}
-                text="Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out." />
-            )}
-          </div>
-        )}
-
-        <div className="split">
-          <div className="section" style={{ gap: "var(--space-6)" }}>
-            {stats && (
-              <section className="section" aria-labelledby="club">
-                <div className="section__head"><h2 id="club" className="section__title">The club</h2></div>
-                <div className="grid grid--5">
-                  {([["People", stats.people], ["Minors", stats.minors], ["Households", stats.households], ["Teams", stats.teams], ["Roster spots", stats.rosterSpots]] as const).map(([k, v]) => (
-                    <div key={k} className="rq-card"><span className="rq-label">{k}</span><span className="stat">{v.toLocaleString("en-US")}</span></div>
-                  ))}
-                </div>
-                <div className="rq-table-wrap">
-                  <table className="rq-table">
-                    <thead><tr><th>Division / program</th><th className="rq-num">Teams &amp; programs</th><th className="rq-num">Roster spots</th></tr></thead>
-                    <tbody>{divs.map((d) => (
-                      <tr key={d.name}>
-                        <td><span className="row"><span className={`rq-avatar rq-avatar--sm rq-avatar--${colorOf(d.name)}`} aria-hidden="true">{d.name[0]}</span>{d.name}</span></td>
-                        <td className="rq-num">{d.teams}</td><td className="rq-num">{d.players}</td>
-                      </tr>
-                    ))}</tbody>
-                  </table>
-                </div>
-              </section>
-            )}
-
-            {managed.length > 0 && (
-              <section className="section" aria-labelledby="run">
-                <div className="section__head"><h2 id="run" className="section__title">Teams you run</h2></div>
-                <div className="rq-table-wrap">
-                  <table className="rq-table">
-                    <thead><tr><th>Team</th><th>Your role</th><th className="rq-num">Players</th><th className="rq-num">Minors</th><th className="rq-num">Guardian on file</th></tr></thead>
-                    <tbody>
-                      {managed.map((t) => (
-                        <tr key={t.teamId}>
-                          <td>{teamLink(t.teamId, t.team)}</td><td>{t.roles}</td><td className="rq-num">{t.players}</td><td className="rq-num">{t.minors}</td>
-                          <td className="rq-num">{t.minors ? <span className={`rq-badge ${t.withGuardian >= t.minors ? "rq-badge--ok" : "rq-badge--warn"}`}>{t.withGuardian} of {t.minors}</span> : "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            )}
-
-            {family.length > 0 && (
-              <section className="section" aria-labelledby="family">
-                <div className="section__head"><h2 id="family" className="section__title">Your family</h2></div>
-                <div className="grid grid--2">
-                  {family.map((k) => (
-                    <div key={k.id} className="rq-card">
-                      <div className="row">
-                        <Avatar first={k.firstName} last={k.name.split(" ").slice(-1)[0]} color={colorOf(k.division)} />
-                        <div className="grow"><div className="persona__name">{k.name}</div><div className="small muted">{k.age !== null ? `Age ${k.age}` : "Age not on file"}{k.division ? ` · ${k.division}` : ""}</div></div>
-                      </div>
-                      <div className="rq-kv"><span>Teams</span><span>{k.teams ?? "—"}</span></div>
-                      <div className="rq-kv"><span>Also guardian</span><span>{k.coGuardians ?? "—"}</span></div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            <section className="section" aria-labelledby="play">
-              <div className="section__head"><h2 id="play" className="section__title">Where you play</h2></div>
-              {teams.length === 0 ? <div className="rq-card"><span className="empty">You&apos;re not on a roster yet.</span></div> : (
-                <div className="rq-table-wrap">
-                  <table className="rq-table">
-                    <thead><tr><th>Team</th><th>#</th><th>Pos</th><th className="rq-num">Roster</th></tr></thead>
-                    <tbody>
-                      {teams.map((t) => (
-                        <tr key={t.teamId}>
-                          <td>{teamLink(t.teamId, t.team)}{t.parent && <span className="rq-table__sub">{t.parent}</span>}</td>
-                          <td className="rq-reading">{t.jersey ?? "—"}</td><td>{t.position ?? "—"}</td><td className="rq-num">{t.rosterSize}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          </div>
-
-          <aside className="section" style={{ gap: "var(--space-4)" }} aria-label="Account and roles">
-            <div className="rq-card">
-              <span className="rq-label">House account</span>
-              {accts.length === 0 ? <span className="empty">No house account yet.</span> : accts.map((a) => (
-                <div key={a.account} className="rq-stack" style={{ gap: "var(--space-2)" }}>
-                  <div className="row"><span className="stat grow rq-reading">{usd(a.balanceCents)}</span><span className={`rq-badge ${standingBadge[a.standing] ?? ""}`}>{standingText[a.standing] ?? a.standing}</span></div>
-                  <div className="small muted">{a.account} · {a.members} {a.members === 1 ? "person" : "people"}</div>
-                </div>
-              ))}
-            </div>
-            <div className="rq-card">
-              <span className="rq-label">Your hats</span>
-              {myHats.length === 0 ? <span className="empty">No roles yet.</span> : (
-                <div className="chips">
-                  {myHats.map((h, i) => (
-                    <span key={i} className={`rq-badge${h.tier === "governance" || h.tier === "staff" ? " rq-badge--info" : h.tier === "volunteer" ? " rq-badge--ok" : ""}`}>
-                      {h.role} · {h.scope ?? "Whole club"}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </aside>
+          <NewsTicker items={news} />
+          {r && <IcePlan r={r} />}
         </div>
-      </main>
-    </>
+
+        <nav className="side__actions" aria-label="Support the club">
+          <Link href="/donate" className="rq-btn side__donate">Donate</Link>
+          <Link href="/calendar#book" className="rq-btn side__ghost">Book a party</Link>
+        </nav>
+      </aside>
+
+      <div className="welcome__enter">
+        {inside ? (
+          <div className="rq-card enter">
+            <div>
+              <h2 className="enter__title">You&apos;re signed in</h2>
+              <p className="small muted">Pick up where you left off, or look around the club&apos;s public pages.</p>
+            </div>
+            <Link className="rq-btn rq-btn--primary enter__go" href={next}>Continue to the demo</Link>
+          </div>
+        ) : (
+          <EnterForm next={next} />
+        )}
+      </div>
+
+    </main>
   );
 }

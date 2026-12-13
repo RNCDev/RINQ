@@ -13,7 +13,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
     <div className="pub">
       <header className="pub__bar" data-theme="night">
         <div className="pub__row">
-          <Link href="/welcome" className="pub__club">
+          <Link href="/" className="pub__club">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/wsc-seal.png" alt="" width={40} height={40} />
             <span>
@@ -22,7 +22,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <PublicNav />
-          <Link href="/welcome" className="pub__signin">Member sign in</Link>
+          <Link href="/" className="pub__signin">Member sign in</Link>
         </div>
       </header>
 

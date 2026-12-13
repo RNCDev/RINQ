@@ -12,7 +12,7 @@ export async function logInAs(formData: FormData) {
   const [p] = /^[0-9a-f-]{36}$/i.test(id) ? await db.select({ id: person.id }).from(person).where(eq(person.id, id)).limit(1) : [];
   if (!p) redirect("/login?error=unknown");
   (await cookies()).set(SESSION_COOKIE, p.id, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production" });
-  redirect("/");
+  redirect("/home");
 }
 
 export async function logOut() {

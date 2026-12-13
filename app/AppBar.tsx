@@ -8,11 +8,11 @@ export function AppBar({ who, current }: { who?: { firstName: string; lastName: 
   return (
     <header className="rq-appbar">
       <div className="rq-appbar__row appbar">
-        <Link href="/" className="rq-appbar__logo appbar__logo">RINQ</Link>
+        <Link href="/home" className="rq-appbar__logo appbar__logo">RINQ</Link>
         <nav className="rq-appbar__nav" aria-label="Main">
           {who && (
             <>
-              <Link className="rq-appbar__link" href="/" aria-current={current === "home" ? "page" : undefined}>Home</Link>
+              <Link className="rq-appbar__link" href="/home" aria-current={current === "home" ? "page" : undefined}>Home</Link>
               <Link className="rq-appbar__link" href="/schedule" aria-current={current === "schedule" ? "page" : undefined}>Schedule</Link>
             </>
           )}

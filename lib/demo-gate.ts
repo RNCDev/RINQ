@@ -1,18 +1,21 @@
 /**
  * The demo gate: one username and password (DEMO_USER, DEMO_PASSWORD) in front of the
- * whole site. Signing in on /welcome sets a cookie holding a hash of the credentials, so
+ * whole site. Signing in on the front page (/) sets a cookie holding a hash of the credentials, so
  * changing the password signs everyone out. On in production, where it fails closed when
  * the credentials are missing; set RINQ_DEMO_GATE=1 to try it locally.
  *
  * No database or Node-only imports: proxy.ts uses this on every request.
  */
 export const DEMO_COOKIE = "rinq_demo";
-export const WELCOME_PATH = "/welcome";
+/** The hero: the club's public front page, with the demo sign-in. */
+export const WELCOME_PATH = "/";
+/** Where the demo starts once signed in: the member dashboard. */
+export const DEMO_HOME = "/home";
 
 /** The club's public pages (about, calendar, news, join, donate): open to anyone, like the welcome screen. */
 const PUBLIC_PREFIXES = ["/about", "/calendar", "/news", "/join", "/donate"];
 export const isPublicPath = (pathname: string) =>
-  pathname === WELCOME_PATH || PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  pathname === WELCOME_PATH || pathname === "/welcome" || PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 export const demoGateOn = () => process.env.NODE_ENV === "production" || process.env.RINQ_DEMO_GATE === "1";
 
@@ -39,5 +42,6 @@ export async function demoToken(creds: { user: string; pass: string }) {
 /** Only same-site paths, never "//host" or a full URL. */
 export function safeNext(next: unknown) {
   const s = typeof next === "string" ? next : "";
-  return s.startsWith("/") && !s.startsWith("//") && !s.startsWith("/\\") && !s.startsWith(WELCOME_PATH) ? s : "/";
+  const ok = s.startsWith("/") && !s.startsWith("//") && !s.startsWith("/\\") && s !== WELCOME_PATH && !s.startsWith("/welcome");
+  return ok ? s : DEMO_HOME;
 }

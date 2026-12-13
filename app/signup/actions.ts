@@ -82,5 +82,5 @@ export async function signUp(_prev: SignupState, formData: FormData): Promise<Si
   });
 
   (await cookies()).set(SESSION_COOKIE, personId, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production" });
-  redirect("/?welcome=1");
+  redirect("/home?welcome=1");
 }
