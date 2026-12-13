@@ -77,7 +77,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       <AppBar who={me} current="schedule" />
       <main className="page">
         <PageHead
-          eyebrow={`${org} · Schedule`}
+          eyebrow={`${org} · Calendar`}
           title={title}
           sub={<>{weekRange(monday)} · {live.length} {live.length === 1 ? "session" : "sessions"} · {hours.toLocaleString("en-US", { maximumFractionDigits: 1 })} h of ice{sessions.length > live.length && ` · ${sessions.length - live.length} cancelled`}</>}
         >

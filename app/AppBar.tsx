@@ -1,21 +1,20 @@
 import Link from "next/link";
+import { TAB_HREF, TAB_LABEL, tabsFor, type Tab } from "@/lib/nav";
 import { logOut } from "./actions";
 import { Avatar } from "./ui";
 
-type Current = "home" | "schedule" | "login" | "signup";
+type Current = Tab | "login" | "signup";
 
-export function AppBar({ who, current }: { who?: { firstName: string; lastName: string; preferredName?: string | null }; current?: Current }) {
+export async function AppBar({ who, current, tabs }: { who?: { id: string; firstName: string; lastName: string; preferredName?: string | null }; current?: Current; tabs?: Tab[] }) {
+  const shown = who ? tabs ?? (await tabsFor(who.id)) : [];
   return (
     <header className="rq-appbar">
       <div className="rq-appbar__row appbar">
         <Link href="/home" className="rq-appbar__logo appbar__logo">RINQ</Link>
         <nav className="rq-appbar__nav" aria-label="Main">
-          {who && (
-            <>
-              <Link className="rq-appbar__link" href="/home" aria-current={current === "home" ? "page" : undefined}>Home</Link>
-              <Link className="rq-appbar__link" href="/schedule" aria-current={current === "schedule" ? "page" : undefined}>Schedule</Link>
-            </>
-          )}
+          {shown.map((t) => (
+            <Link key={t} className="rq-appbar__link" href={TAB_HREF[t]} aria-current={current === t ? "page" : undefined}>{TAB_LABEL[t]}</Link>
+          ))}
         </nav>
         {who ? (
           <div className="appbar__me">
