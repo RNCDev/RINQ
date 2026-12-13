@@ -123,3 +123,16 @@ export async function householdPeople(personId: string) {
     where hm.person_id = ${personId}
     order by p.id`;
 }
+
+export type RosterRow = { id: string; name: string; jersey: string | null; position: string | null; minor: boolean; guardians: string | null };
+/** A team's roster, with guardian names for minors. */
+export async function roster(teamId: string) {
+  return sql<RosterRow[]>`
+    select p.id, coalesce(p.preferred_name, p.first_name) || ' ' || p.last_name as name, gm.jersey_number as jersey, gm.position,
+      (p.date_of_birth > current_date - interval '18 years' or exists (select 1 from guardianship g where g.minor_person_id = p.id)) as minor,
+      (select string_agg(o.first_name || ' ' || o.last_name, ', ' order by o.last_name) from guardianship g join person o on o.id = g.guardian_person_id
+        where g.minor_person_id = p.id and g.ended_at is null) as guardians
+    from group_member gm join person p on p.id = gm.person_id
+    where gm.group_id = ${teamId}
+    order by nullif(regexp_replace(coalesce(gm.jersey_number, ''), '\\D', '', 'g'), '')::int nulls last, p.last_name`;
+}
