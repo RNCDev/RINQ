@@ -15,7 +15,8 @@ const SAVED: Record<string, string> = {
   copied: "Copy made. Rename it and adjust what it may do.",
   role: "Saved.",
   assigned: "Role given. It works straight away.",
-  ended: "Ended. They lost what this role granted today.",
+  ended: "Ended. If it had started, they lost what it granted today; if not, it's cancelled.",
+  scheduled: "Role scheduled. It starts on the date you chose; until then it grants nothing, and you can cancel it below.",
 };
 const KIND: Record<string, string> = { committee: "Committees", staff_department: "Staff departments", program: "Divisions and programs", team: "Teams", level: "Levels", parents_of: "Parents of", custom: "Other groups" };
 
@@ -88,12 +89,13 @@ export default async function RolePage({ params, searchParams }: { params: Promi
               <table className="rq-table">
                 <thead><tr><th>Name</th><th>For</th><th>Since</th><th>Until</th><th></th></tr></thead>
                 <tbody>{holders.map((h) => (
-                  <tr key={h.id} className={h.active ? undefined : "is-past"}>
-                    <td>{h.name}</td><td>{h.scope ?? "Whole club"}</td><td>{h.startsOn}</td><td>{h.endsOn ?? "—"}</td>
-                    <td className="rq-num">{h.active && (
+                  <tr key={h.id} className={h.active || h.upcoming ? undefined : "is-past"}>
+                    <td>{h.name}{h.upcoming && <span className="rq-badge rq-badge--warn roles__lock">Starts {h.startsOn}</span>}</td>
+                    <td>{h.scope ?? "Whole club"}</td><td>{h.startsOn}</td><td>{h.endsOn && h.endsOn < h.startsOn ? "Cancelled" : h.endsOn ?? "—"}</td>
+                    <td className="rq-num">{h.canEnd && (
                       <form action={endAssignmentAction}>
                         <input type="hidden" name="roleId" value={role.id} /><input type="hidden" name="assignmentId" value={h.id} />
-                        <button className="rq-btn rq-btn--sm" type="submit">End</button>
+                        <button className="rq-btn rq-btn--sm" type="submit">{h.upcoming ? "Cancel" : "End"}</button>
                       </form>
                     )}</td>
                   </tr>

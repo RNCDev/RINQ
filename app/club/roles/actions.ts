@@ -42,7 +42,7 @@ export async function assignRoleAction(f: FormData) {
   const id = str(f, "roleId");
   const scope = str(f, "groupId");
   const r = await assignRole(me.id, { roleId: id, personId: str(f, "personId"), groupId: scope === "club" ? null : scope, startsOn: str(f, "startsOn") || undefined });
-  back(id, r === "ok" ? { saved: "assigned" } : { error: r });
+  back(id, r === "ok" ? { saved: "assigned" } : r === "scheduled" ? { saved: "scheduled" } : { error: r });
 }
 
 export async function endAssignmentAction(f: FormData) {

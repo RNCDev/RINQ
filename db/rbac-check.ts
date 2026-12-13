@@ -264,9 +264,24 @@ async function adminChecks() {
     ok("unknown id is not found", (await A.retireRole(admin.id, "00000000-0000-0000-0000-000000000000")) === "notfound");
     ok("bad start date is invalid", (await A.assignRole(admin.id, { roleId: clubAdmin.id, personId: stranger.id, groupId: null, startsOn: "2026-02-31" })) === "invalid");
 
+    // A club-wide-only role can't be given for one team: it would grant nothing.
+    const [team] = await sql<{ id: string }[]>`select id from person_group where organization_id = ${org} and kind = 'team' order by id limit 1`;
+    ok("Club admin for one team is refused", (await A.assignRole(admin.id, { roleId: clubAdmin.id, personId: stranger.id, groupId: team.id })) === "scope");
+    // A future-dated assignment is scheduled, shows as upcoming, and can be cancelled.
+    const later = (await sql<{ d: string }[]>`select to_char(current_date + 30, 'YYYY-MM-DD') d`)[0].d;
+    const sched = typeof copy === "object" ? copy.id : made.id;
+    ok("future start is scheduled", (await A.assignRole(admin.id, { roleId: sched, personId: stranger.id, groupId: null, startsOn: later })) === "scheduled");
+    const up = (await A.roleDetail(org, sched))!.holders.find((h) => h.personId === stranger.id)!;
+    ok("scheduled holder is upcoming and endable", up.upcoming && !up.active && up.canEnd, JSON.stringify(up));
+    ok("cancel a scheduled assignment", (await A.endAssignment(admin.id, up.id)) === "ok");
+    const gone = (await A.roleDetail(org, sched))!.holders.find((h) => h.id === up.id)!;
+    ok("cancelled one is neither upcoming nor endable, and ends before it starts", !gone.upcoming && !gone.canEnd && gone.endsOn! < gone.startsOn, JSON.stringify(gone));
+    // A Club admin held on a team grants nothing, so it doesn't count as another admin.
+    await sql`insert into role_assignment (organization_id, person_id, role_type_id, scope_group_id, starts_on) values (${org}, ${stranger.id}, ${clubAdmin.id}, ${team.id}, '2020-01-01')`;
+
     // The last Club admin can't be ended: end everyone else's first.
     const admins = await sql<{ id: string; person: string }[]>`
-      select ra.id, ra.person_id as person from role_assignment ra where ra.role_type_id = ${clubAdmin.id}
+      select ra.id, ra.person_id as person from role_assignment ra where ra.role_type_id = ${clubAdmin.id} and ra.scope_group_id is null
         and ra.starts_on <= current_date and (ra.ends_on is null or ra.ends_on >= current_date)`;
     for (const x of admins.filter((x) => x.person !== admin.id)) {
       if ((await A.endAssignment(admin.id, x.id)) === "ok") ended.push(x.id);

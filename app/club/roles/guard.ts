@@ -16,5 +16,6 @@ export const ERRORS: Record<string, string> = {
   invalid: "That didn't work: check the name and the date, and that the role isn't retired.",
   duplicate: "That already exists: a role with this name, or this person already holds the role there.",
   system: "Club admin is built in: it always keeps “Manage roles” and can't be retired.",
+  scope: "This role only does things for the whole club, so giving it for one team or division would do nothing. Choose “The whole club”, or a committee or staff department.",
   lastadmin: "That's the last Club admin. Give the role to someone else first, so someone can still manage roles.",
 };

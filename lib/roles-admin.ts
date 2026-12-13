@@ -7,10 +7,12 @@
 import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
 import { can } from "./rbac";
-import { isPermissionKey, permissionLabel } from "./permissions";
-import { CLUB_ADMIN_KEY } from "./roles-defaults";
+import { PERMISSIONS, isPermissionKey, permissionLabel } from "./permissions";
+import { CLUB_ADMIN_KEY, CLUB_BODY_KINDS } from "./roles-defaults";
 
-export type Code = "ok" | "denied" | "notfound" | "invalid" | "duplicate" | "system" | "lastadmin";
+const BODIES = [...CLUB_BODY_KINDS] as string[];
+
+export type Code = "ok" | "scheduled" | "denied" | "notfound" | "invalid" | "duplicate" | "system" | "lastadmin" | "scope";
 type Tx = postgres.TransactionSql<Record<string, never>>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -154,18 +156,22 @@ export async function assignRole(actorId: string, input: AssignInput): Promise<C
     if (!p) return "notfound" as const;
     let scope: string | null = null;
     if (input.groupId) {
-      const [g] = await tx<{ name: string }[]>`select name from person_group where id = ${input.groupId} and organization_id = ${org}`;
+      const [g] = await tx<{ name: string; kind: string }[]>`select name, kind::text as kind from person_group where id = ${input.groupId} and organization_id = ${org}`;
       if (!g) return "notfound" as const;
       scope = g.name;
+      // A role whose permissions all count only club-wide would grant nothing on a team or division.
+      const perms = await permsOf(tx, input.roleId);
+      const scopable = perms.some((k) => PERMISSIONS.find((p) => p.key === k)?.scopable);
+      if (perms.length && !scopable && !BODIES.includes(g.kind)) return "scope" as const;
     }
     const [dupe] = await tx`select 1 from role_assignment ra where ra.person_id = ${input.personId} and ra.role_type_id = ${input.roleId}
       and ra.scope_group_id is not distinct from ${input.groupId}::uuid and (ra.ends_on is null or ra.ends_on >= current_date)`;
     if (dupe) return "duplicate" as const;
-    const [a] = await tx<{ id: string; starts: string }[]>`insert into role_assignment (organization_id, person_id, role_type_id, scope_group_id, starts_on, created_by_person_id)
+    const [a] = await tx<{ id: string; starts: string; later: boolean }[]>`insert into role_assignment (organization_id, person_id, role_type_id, scope_group_id, starts_on, created_by_person_id)
       values (${org}, ${input.personId}, ${input.roleId}, ${input.groupId}, coalesce(${starts}::date, current_date), ${actorId})
-      returning id, to_char(starts_on, 'YYYY-MM-DD') as starts`;
+      returning id, to_char(starts_on, 'YYYY-MM-DD') as starts, starts_on > current_date as later`;
     await log(tx, org, actorId, "assignment.create", "role_assignment", a.id, null, { role: r.name, person: p.name, scope, startsOn: a.starts });
-    return "ok" as const;
+    return a.later ? "scheduled" as const : "ok" as const;
   });
 }
 
@@ -186,8 +192,11 @@ export async function endAssignment(actorId: string, assignmentId: string): Prom
     if (!a) return "notfound" as const;
     if (!a.live) return "invalid" as const;
     if (a.key === CLUB_ADMIN_KEY) {
+      // Only Club admin assignments that actually grant count: club-wide, or on a club body (not on a team).
       const [{ n }] = await tx<{ n: number }[]>`select count(*)::int n from role_assignment ra join role_type rt on rt.id = ra.role_type_id
-        where rt.organization_id = ${org} and rt.key = ${CLUB_ADMIN_KEY} and ra.id <> ${assignmentId} and ${ACTIVE}`;
+        left join person_group g on g.id = ra.scope_group_id
+        where rt.organization_id = ${org} and rt.key = ${CLUB_ADMIN_KEY} and ra.id <> ${assignmentId} and ${ACTIVE}
+          and (ra.scope_group_id is null or g.kind::text = any(${BODIES}))`;
       if (n === 0) return "lastadmin" as const;
     }
     await tx`update role_assignment set ends_on = current_date - 1, ended_by_person_id = ${actorId} where id = ${assignmentId}`;
@@ -209,7 +218,8 @@ export async function roleList(orgId: string) {
       rt.tier nulls last, rt.is_system desc, rt.name`;
 }
 
-export type Holder = { id: string; personId: string; name: string; scope: string | null; startsOn: string; endsOn: string | null; active: boolean };
+/** active: grants now. upcoming: scheduled to start later. canEnd: not ended yet (ending an upcoming one cancels it). */
+export type Holder = { id: string; personId: string; name: string; scope: string | null; startsOn: string; endsOn: string | null; active: boolean; upcoming: boolean; canEnd: boolean };
 export async function roleDetail(orgId: string, roleId: string) {
   if (!isId(roleId)) return null;
   const [role] = await sql<RoleSummary[]>`
@@ -219,7 +229,9 @@ export async function roleDetail(orgId: string, roleId: string) {
   if (!role) return null;
   const holders = await sql<Holder[]>`
     select ra.id, p.id as "personId", p.first_name || ' ' || p.last_name as name, g.name as scope,
-      to_char(ra.starts_on, 'YYYY-MM-DD') as "startsOn", to_char(ra.ends_on, 'YYYY-MM-DD') as "endsOn", (${ACTIVE}) as active
+      to_char(ra.starts_on, 'YYYY-MM-DD') as "startsOn", to_char(ra.ends_on, 'YYYY-MM-DD') as "endsOn", (${ACTIVE}) as active,
+      (ra.starts_on > current_date and (ra.ends_on is null or ra.ends_on >= ra.starts_on)) as upcoming,
+      (ra.ends_on is null or (ra.ends_on >= current_date and ra.ends_on >= ra.starts_on)) as "canEnd"
     from role_assignment ra join person p on p.id = ra.person_id left join person_group g on g.id = ra.scope_group_id
     where ra.role_type_id = ${roleId}
     order by (${ACTIVE}) desc, p.last_name, p.first_name, g.name nulls first`;
