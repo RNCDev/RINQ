@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { addDays, monthDay, nowLocal } from "@/lib/cal";
 import { catalog, eligiblePeople, type Program } from "@/lib/commerce";
-import { organizationName } from "@/lib/queries";
+import { accounts, organizationName } from "@/lib/queries";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { Insight, PageHead, usd } from "../ui";
@@ -20,7 +20,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   const me = await requirePerson();
   const q = await searchParams;
   const { today } = nowLocal();
-  const [org, programs, people] = await Promise.all([organizationName(me.organizationId), catalog(me.organizationId, me.id), eligiblePeople(me.id)]);
+  const [org, programs, people, accts] = await Promise.all([organizationName(me.organizationId), catalog(me.organizationId, me.id), eligiblePeople(me.id), accounts(me.id)]);
   const done = q.done ? programs.find((p) => p.id === q.done) : undefined;
   const doneWho = people.find((p) => p.id === q.who);
   const lessons = programs.filter((p) => p.kind === "program_registration");
@@ -37,8 +37,8 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
           <div className="insights">
             {done && doneWho && (
               <Insight tone="ok" icon="spark" eyebrow="Registered" title={`${doneWho.firstName} is in ${done.name}`}
-                text={`${usd(done.priceCents)} added to your house account.`}
-                action={<Link className="rq-btn" href="/account">See your account</Link>} />
+                text={accts.length ? `${usd(done.priceCents)} added to your house account.` : `${usd(done.priceCents)} is due at the front desk: you don't have a house account yet.`}
+                action={accts.length ? <Link className="rq-btn" href="/account">See your account</Link> : undefined} />
             )}
             {q.error && <Insight tone="warn" icon="alert" eyebrow="Not registered" title={ERRORS[q.error] ?? "Something went wrong. Try again."} />}
           </div>
