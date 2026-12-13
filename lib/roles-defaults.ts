@@ -7,8 +7,8 @@ import type { PermissionKey } from "./permissions";
 
 export const CLUB_ADMIN_KEY = "club_admin";
 
-const CLUB: PermissionKey[] = ["club.view", "people.search", "accounts.view"];
-const TEAM: PermissionKey[] = ["team.manage"];
+const CLUB: PermissionKey[] = ["club.view", "people.search", "accounts.view", "messages.inbox", "messages.announce", "messages.moderate"];
+const TEAM: PermissionKey[] = ["team.manage", "messages.moderate", "messages.announce"];
 
 /** Role key → its default permissions. A key not listed here gets none. */
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {

@@ -1,10 +1,11 @@
 /**
  * The one permission check. A person may do X when an active role assignment (started,
  * not ended, role not retired) grants X and covers where they're acting:
- * - club-wide-only permissions count from assignments with no group or on a club body
- *   (a committee or staff department, see CLUB_BODY_KINDS);
+ * - a role held on a club body (a committee or staff department, see CLUB_BODY_KINDS)
+ *   counts as held club-wide, for every permission;
+ * - club-wide-only permissions count only when held club-wide;
  * - scopable permissions held on a group cover that group and every group under it;
- *   held with no group they cover everything.
+ *   held club-wide they cover everything.
  * The group tree is walked with `union`, so a loop in parent_group_id can't hang it.
  */
 import { sqlClient as sql } from "@/db/client";
@@ -17,7 +18,7 @@ const bodies = [...CLUB_BODY_KINDS] as string[];
 /** Where the person holds the permission: null scope means club-wide. */
 async function holdings(personId: string, permission: PermissionKey) {
   const rows = await sql<{ scope: string | null }[]>`
-    select distinct case when g.kind::text = any(${bodies}) and not ${scopable(permission)} then null else ra.scope_group_id end as scope
+    select distinct case when g.kind::text = any(${bodies}) then null else ra.scope_group_id end as scope
     from role_assignment ra
     join role_type rt on rt.id = ra.role_type_id and rt.retired_at is null
     join role_permission rp on rp.role_type_id = rt.id and rp.permission = ${permission}

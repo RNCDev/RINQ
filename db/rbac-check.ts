@@ -31,11 +31,13 @@ async function schemaChecks() {
     select (select count(*)::int from organization) n,
       (select count(*)::int from role_type where key = 'club_admin' and is_system) admins`;
   ok("a system Club admin role per organization", orgs.admins === orgs.n, JSON.stringify(orgs));
-  ok("Club admin permissions", (await perms("club_admin")) === "accounts.view,audit.view,club.view,people.search,roles.manage", await perms("club_admin"));
+  const msgT = await sql<{ t: string }[]>`select table_name t from information_schema.tables where table_name in ('conversation', 'message', 'conversation_read')`;
+  ok("messaging tables exist", msgT.length === 3, msgT.map((x) => x.t).join(","));
+  ok("Club admin permissions", (await perms("club_admin")) === "accounts.view,audit.view,club.view,messages.announce,messages.inbox,messages.moderate,people.search,roles.manage", await perms("club_admin"));
   const [hasCommissioner] = await sql<{ n: number }[]>`select count(*)::int n from role_type where key = 'commissioner'`;
-  if (hasCommissioner.n) ok("commissioner permissions", (await perms("commissioner")) === "accounts.view,club.view,people.search", await perms("commissioner"));
+  if (hasCommissioner.n) ok("commissioner permissions", (await perms("commissioner")) === "accounts.view,club.view,messages.announce,messages.inbox,messages.moderate,people.search", await perms("commissioner"));
   const [hasTm] = await sql<{ n: number }[]>`select count(*)::int n from role_type where key = 'team_manager'`;
-  if (hasTm.n) ok("team manager permissions", (await perms("team_manager")) === "team.manage", await perms("team_manager"));
+  if (hasTm.n) ok("team manager permissions", (await perms("team_manager")) === "messages.announce,messages.moderate,team.manage", await perms("team_manager"));
   ok("player has no permissions", (await perms("player")) === "");
   const [adm] = await sql<{ n: number }[]>`
     select count(*)::int n from role_assignment ra join role_type rt on rt.id = ra.role_type_id
@@ -44,8 +46,8 @@ async function schemaChecks() {
 
   // The migration's SQL default table and lib/roles-defaults.ts must agree.
   const { readdirSync, readFileSync } = await import("node:fs");
-  const file = readdirSync("db/migrations").find((f) => f.startsWith("0001_"))!;
-  const sqlPairs = [...readFileSync(`db/migrations/${file}`, "utf8").matchAll(/\('([a-z_]+)', '([a-z]+\.[a-z]+)'\)/g)].map((m) => `${m[1]}:${m[2]}`).sort();
+  const files = readdirSync("db/migrations").filter((f) => f.endsWith(".sql"));
+  const sqlPairs = [...new Set(files.flatMap((file) => [...readFileSync(`db/migrations/${file}`, "utf8").matchAll(/\('([a-z_]+)', '([a-z]+\.[a-z]+)'\)/g)].map((m) => `${m[1]}:${m[2]}`)))].sort();
   const { DEFAULT_ROLE_PERMISSIONS } = await import("../lib/roles-defaults");
   const tsPairs = Object.entries(DEFAULT_ROLE_PERMISSIONS).flatMap(([k, ps]) => ps.map((p) => `${k}:${p}`)).sort();
   ok("migration defaults match lib/roles-defaults.ts", JSON.stringify(sqlPairs) === JSON.stringify(tsPairs), `${sqlPairs.length} vs ${tsPairs.length}`);
@@ -115,6 +117,10 @@ async function canChecks() {
     const f = await person();
     await assign(f, clubRole, null);
     ok("club-wide-only permission held club-wide counts", await can(f, "club.view"));
+    const announcer = await role("Board announcer", ["messages.announce"]);
+    const bd = await person();
+    await assign(bd, announcer, board);
+    ok("scopable permission held on a club body counts club-wide", (await groupsWhere(bd, "messages.announce")) === "club" && (await can(bd, "messages.announce", T)));
 
     const g = await person();
     await assign(g, clubRole, null, "2020-01-01", await day(-1));
@@ -266,7 +272,7 @@ async function adminChecks() {
 
     // A club-wide-only role can't be given for one team: it would grant nothing.
     const [team] = await sql<{ id: string }[]>`select id from person_group where organization_id = ${org} and kind = 'team' order by id limit 1`;
-    ok("Club admin for one team is refused", (await A.assignRole(admin.id, { roleId: clubAdmin.id, personId: stranger.id, groupId: team.id })) === "scope");
+    if (typeof copy === "object") ok("a club-wide-only role for one team is refused", (await A.assignRole(admin.id, { roleId: copy.id, personId: stranger.id, groupId: team.id })) === "scope");
     // A future-dated assignment is scheduled, shows as upcoming, and can be cancelled.
     const later = (await sql<{ d: string }[]>`select to_char(current_date + 30, 'YYYY-MM-DD') d`)[0].d;
     const sched = typeof copy === "object" ? copy.id : made.id;

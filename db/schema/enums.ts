@@ -41,3 +41,6 @@ export const paymentStatus = pgEnum("payment_status", ["pending", "succeeded", "
 export const policyKind = pgEnum("policy_kind", [
   "access", "capacity", "guest", "pricing", "account", "eligibility", "activation", "allocation", "compliance", "communication",
 ]);
+
+// Messaging
+export const conversationKind = pgEnum("conversation_kind", ["group", "office", "club"]);
