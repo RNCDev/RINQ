@@ -142,11 +142,41 @@ async function rulesChecks() {
   }
 }
 
+/** loadDemo() seeds "Club office" messages only, and resets messaging to that state. */
+async function resetChecks() {
+  const M = await import("../lib/messages");
+  const { loadDemo } = await import("../lib/demo-data");
+  const { listPersonas } = await import("../lib/personas");
+  const counts = async () => JSON.stringify(await sql`select (select count(*)::int from conversation) c, (select count(*)::int from message) m, (select count(*)::int from conversation_read) r`);
+  await loadDemo();
+  const [named] = await sql<{ n: number }[]>`select count(*)::int n from message where author_person_id is not null or not as_office`;
+  ok("seeded messages are all Club office with no author", named.n === 0, String(named.n));
+  const [club] = await sql<{ n: number }[]>`select count(*)::int n from message m join conversation c on c.id = m.conversation_id where c.kind = 'club' and m.is_announcement and m.pinned_at is not null`;
+  ok("a club announcement is seeded", club.n >= 1);
+  const { personas } = await listPersonas();
+  for (const p of personas.filter((x) => x.personId)) {
+    const convs = await M.myConversations(p.personId!);
+    const office = convs.find((c) => c.kind === "office")!;
+    ok(`${p.label}: unread welcome from the office`, office.unread === 1, String(office.unread));
+    const [team] = await sql<{ n: number }[]>`select count(*)::int n from message m join conversation c on c.id = m.conversation_id
+      where c.kind = 'group' and m.is_announcement and m.pinned_at is not null and c.group_id = any(${convs.filter((c) => c.kind === "group").map((c) => c.groupId!)}::uuid[])`;
+    const hasTeam = convs.some((c) => c.kind === "group");
+    if (hasTeam) ok(`${p.label}: a pinned announcement in one of their team chats`, team.n >= 1);
+  }
+  const before = await counts();
+  const any = personas.find((x) => x.personId)!.personId!;
+  const office = (await M.myConversations(any)).find((c) => c.kind === "office")!;
+  await M.postMessage(any, office.id, "Reset check message", {});
+  await loadDemo();
+  ok("loadDemo resets messages", (await counts()) === before, `${before} vs ${await counts()}`);
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("rules")) await rulesChecks();
+  if (run("reset")) await resetChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

@@ -7,7 +7,8 @@
  *
  * Closing dates are stored as days from today (details.closesDays), so the demo never goes stale.
  *
- * It also undoes role edits made on Club › Roles (see resetRoles) and clears the change log.
+ * It also undoes role edits made on Club › Roles (see resetRoles) and clears the change log,
+ * and replaces every message with a few from the "Club office" (see seedMessages).
  *
  * Run by `pnpm db:demo` (db/demo-commerce.ts) and by "Reset the demo" on the log-in page.
  * Only rinq_dev, or a database named in RINQ_DEMO_DB_OK, may be loaded.
@@ -16,6 +17,7 @@ import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
 import { listPersonas } from "./personas";
 import { ensureDefaultRoles } from "./roles-defaults";
+import { myConversations } from "./messages";
 
 const DEMO = " (demo)";
 
@@ -126,8 +128,12 @@ export async function loadDemo() {
         values (${org.id}, ${acct.id}, ${membership.cents}, 'card', 'succeeded', now() - interval '38 days', 'demo-seed')`;
     }
     await resetRoles(tx);
+    await tx`delete from conversation_read`;
+    await tx`delete from message`;
+    await tx`delete from conversation`;
   });
   for (const { id } of await sql<{ id: string }[]>`select id from organization`) await ensureDefaultRoles(id);
+  await seedMessages(ids);
 
   const [c] = await sql<{ o: number; e: number; ch: number }[]>`
     select (select count(*)::int from offering where details->>'demo' = 'true') o,
@@ -167,4 +173,32 @@ async function resetRoles(tx: Tx) {
   }
   await tx`update role_type set retired_at = null where id in (select entity_id from audit_event where action = 'role.retire')`;
   await tx`delete from audit_event`;
+}
+
+/**
+ * Messages a fresh demo starts with. All are from the "Club office" with no author, so no
+ * made-up words are put in a real person's mouth: one club announcement per club, an unread
+ * welcome in each persona's office thread, and a pinned announcement in their first group chat.
+ */
+async function seedMessages(personIds: string[]) {
+  const post = (conv: string, body: string, opts: { announce?: boolean; ago?: string } = {}) => sql`
+    insert into message (organization_id, conversation_id, as_office, body, is_announcement, pinned_at, created_at)
+    select organization_id, id, true, ${body}, ${Boolean(opts.announce)}, ${opts.announce ? sql`now()` : null}, now() - ${opts.ago ?? "0 seconds"}::interval
+    from conversation where id = ${conv}`;
+  const done = new Set<string>();
+  for (const pid of personIds) {
+    const convs = await myConversations(pid);
+    const club = convs.find((c) => c.kind === "club");
+    if (club && !done.has(club.id)) {
+      done.add(club.id);
+      await post(club.id, "Rink schedule for the holidays is on the Calendar tab. The office is closed December 24–26.", { announce: true, ago: "2 days" });
+    }
+    const office = convs.find((c) => c.kind === "office");
+    if (office) await post(office.id, "Welcome to RINQ. Questions about registration, your account or anything else? Write here and the club office will answer.");
+    const team = convs.find((c) => c.kind === "group" && !done.has(c.id));
+    if (team) {
+      done.add(team.id);
+      await post(team.id, `Welcome to the ${team.title} chat. Ice times are on the Calendar; post here if you can't make one.`, { announce: true, ago: "1 day" });
+    }
+  }
 }

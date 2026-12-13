@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getTableConfig, PgEnum, PgTable } from "drizzle-orm/pg-core";
 import * as audit from "./schema/audit";
+import * as messages from "./schema/messages";
 import * as commerce from "./schema/commerce";
 import * as enums from "./schema/enums";
 import * as facility from "./schema/facility";
@@ -29,6 +30,7 @@ const AREAS: { key: string; title: string; blurb: string; mod: Record<string, un
   { key: "commerce", title: "What you can buy and hold", blurb: "One catalog of offerings with prices. An entitlement is what someone holds after buying one: a membership, pass, punch card, registration or guest pass.", mod: commerce },
   { key: "money", title: "Money", blurb: "House accounts belong to a household or an outside org. Charges go on the account, roll up into a monthly invoice, and payments settle it. All amounts are integer cents.", mod: money },
   { key: "policy", title: "Rules", blurb: "Each club's rules as versioned settings with an effective date.", mod: policy },
+  { key: "messages", title: "Messages", blurb: "Group chats, each person's thread with the club office, and club announcements. Pins, removals and who has read up to when.", mod: messages },
   { key: "audit", title: "Change log", blurb: "Who changed what and when, with the before and after. Role and permission changes write here.", mod: audit },
 ];
 

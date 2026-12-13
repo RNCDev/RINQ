@@ -38,6 +38,7 @@ It follows the revised core in [doc 02](../docs/Wissahickon%20Rink%20modeling/02
 | --- | --- | --- |
 | Tenancy | `organization` | The club is the tenant. Every table has `organization_id`. |
 | Tenancy (cont.) | `external_ref` | Where a row came from in another system (a TeamSnap team id), so imports can rerun without duplicates. |
+| Messages | `conversation`, `message`, `conversation_read` | A conversation is a group's chat, one person's thread with the club office, or the club's announcements. Who may read, post, announce, pin and remove comes from roles (`lib/messages.ts`). Reset the demo replaces every message with a few from the club office. |
 | Change log | `audit_event` | Who changed what and when, with before and after. Written by Club › Roles (`lib/roles-admin.ts`); cleared by Reset the demo. |
 | Who | `person`, `contact_point`, `household`, `household_member`, `guardianship`, `person_group`, `group_member`, `role_type`, `role_permission`, `role_assignment`, `external_org` | One person, many roles. A role is a set of permissions (keys in `lib/permissions.ts`) that board admins edit on Club › Roles. Groups (programs, teams, levels, committees) are the unit everything else targets. A role is scoped to a group or the whole club. |
 | Where | `facility`, `space_type`, `space`, `sport`, `season` | Spaces are typed and splittable: a half rink's parent is the full rink. |
