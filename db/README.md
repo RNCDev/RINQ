@@ -12,6 +12,7 @@ pnpm db:migrate                   # apply db/migrations
 pnpm db:seed                      # wipe and load Wissahickon + the Alex case (rinq_dev only)
 pnpm db:import                    # or: wipe and load the real TeamSnap export (see below)
 pnpm db:schedule                  # regenerate the SAMPLE ice plan for the imported teams
+pnpm db:demo                      # add the demo program catalog and house-account history (synthetic, marked)
 pnpm db:accept                    # run the acceptance queries
 pnpm db:studio                    # browse the data at https://local.drizzle.studio
 ```

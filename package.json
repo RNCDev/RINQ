@@ -16,7 +16,9 @@
     "db:schedule": "tsx db/sample-schedule.ts",
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "db:demo": "tsx db/demo-commerce.ts",
+    "db:demo:check": "tsx db/demo-check.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

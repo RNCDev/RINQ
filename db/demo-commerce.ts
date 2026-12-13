@@ -1,0 +1,123 @@
+/**
+ * Demo catalog and house-account history, so the Register and Account tabs have something to show.
+ * Everything here is synthetic and marked, so it can be removed and reloaded:
+ *   offerings: details.demo = true     charges: channel = 'demo'     payments: processor_ref like 'demo%'
+ *   households and billing accounts it creates: names end in " (demo)"
+ * Program names come from wissskating.com (lib/club.ts); the prices are made up.
+ *
+ *   pnpm db:demo                                  # rinq_dev
+ *   RINQ_DEMO_DB_OK=<dbname> pnpm db:demo         # any other database, on purpose
+ */
+import { sqlClient as sql } from "./client";
+import { listPersonas } from "../lib/personas";
+
+const DEMO = " (demo)";
+const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+
+/** Name, kind, ages, price in dollars, capacity, closes (days from today), when. */
+const CATALOG: [string, "program_registration" | "membership", string, number, number | null, number, string][] = [
+  ["Snowplow Sam", "program_registration", "Ages 2½ – under 6", 195, 24, 21, "Saturdays 9:00 am, 8 weeks from January 9"],
+  ["Youth Basic Skills", "program_registration", "Ages 6 – 16", 225, 30, 21, "Saturdays 9:45 am, 8 weeks from January 9"],
+  ["Hockey Basic Skills", "program_registration", "Ages 4 – 13", 240, 30, 14, "Sundays 8:00 am, 8 weeks from January 10"],
+  ["Pre-Freeskate / Freeskate", "program_registration", "After Basic 6", 260, 16, 21, "Saturdays 10:30 am, 8 weeks from January 9"],
+  ["Adult Lessons", "program_registration", "Age 16+", 210, 20, 28, "Tuesdays 7:30 pm, 8 weeks from January 12"],
+  ["Learn to Play Hockey", "program_registration", "Youth, middle/high school, adult", 180, 40, 5, "Sundays 12:40 pm, 10 weeks from January 3"],
+  ["Spring & Summer Hockey", "program_registration", "Adults", 425, 60, 75, "Weeknights, April to August"],
+  ["Family membership 2026–27", "membership", "Household", 950, null, 120, "Season membership: member rates, members' sessions, voting"],
+  ["Individual membership 2026–27", "membership", "One person", 575, null, 120, "Season membership for one adult"],
+];
+/** How many outside people already hold each program (Learn to Play is filled to one short of full). */
+const FILL: Record<string, number> = { "Snowplow Sam": 9, "Youth Basic Skills": 14, "Hockey Basic Skills": 11, "Pre-Freeskate / Freeskate": 12, "Adult Lessons": 6, "Spring & Summer Hockey": 22 };
+
+async function guard() {
+  const [{ name }] = await sql<{ name: string }[]>`select current_database() as name`;
+  const ok = ["rinq_dev", ...(process.env.RINQ_DEMO_DB_OK ?? "").split(",").filter(Boolean)];
+  if (!ok.includes(name)) throw new Error(`Refusing to load demo data into "${name}". Set RINQ_DEMO_DB_OK=${name} to allow it.`);
+}
+
+async function main() {
+  await guard();
+  const { personas } = await listPersonas();
+  const ids = personas.map((p) => p.personId).filter((x): x is string => Boolean(x));
+
+  await sql.begin(async (tx) => {
+    // Remove what an earlier run made, children first.
+    const like = `%${DEMO}`;
+    await tx`delete from charge where channel = 'demo' or offering_id in (select id from offering where details->>'demo' = 'true') or billing_account_id in (select id from billing_account where name like ${like})`;
+    await tx`delete from payment where processor_ref like 'demo%' or billing_account_id in (select id from billing_account where name like ${like})`;
+    await tx`delete from entitlement where offering_id in (select id from offering where details->>'demo' = 'true')`;
+    await tx`delete from price where offering_id in (select id from offering where details->>'demo' = 'true')`;
+    await tx`delete from offering where details->>'demo' = 'true'`;
+    await tx`delete from billing_account where name like ${like}`;
+    await tx`delete from household_member where household_id in (select id from household where name like ${like})`;
+    await tx`delete from household where name like ${like}`;
+
+    const [org] = await tx<{ id: string }[]>`select id from organization order by created_at limit 1`;
+    const [season] = await tx<{ id: string }[]>`select id from season where organization_id = ${org.id} order by starts_on desc limit 1`;
+
+    // Catalog.
+    const offerings = new Map<string, { id: string; cents: number; cap: number | null }>();
+    for (const [name, kind, ages, dollars, cap, closes, when] of CATALOG) {
+      const [o] = await tx<{ id: string }[]>`
+        insert into offering (organization_id, kind, name, description, season_id, capacity, details)
+        values (${org.id}, ${kind}, ${name}, ${when}, ${season?.id ?? null}, ${cap},
+          ${JSON.stringify({ demo: true, ages, closes: day(closes) })}::jsonb)
+        returning id`;
+      await tx`insert into price (organization_id, offering_id, label, amount_cents) values (${org.id}, ${o.id}, 'Season', ${dollars * 100})`;
+      offerings.set(name, { id: o.id, cents: dollars * 100, cap });
+    }
+
+    // Spots already taken, by people who are not personas (deterministic: lowest ids first).
+    let cursor = 0;
+    const others = await tx<{ id: string }[]>`
+      select id from person where organization_id = ${org.id} and not (id = any(${ids}::uuid[])) order by id limit 400`;
+    for (const [name, o] of offerings) {
+      const n = name === "Learn to Play Hockey" ? (o.cap ?? 1) - 1 : FILL[name] ?? 0;
+      for (const p of others.slice(cursor, cursor + n)) {
+        await tx`insert into entitlement (organization_id, offering_id, holder_person_id, status, details)
+          values (${org.id}, ${o.id}, ${p.id}, 'active', ${JSON.stringify({ demo: true })}::jsonb)`;
+      }
+      cursor = (cursor + n) % Math.max(1, others.length - 60);
+    }
+
+    // A house account for every persona, with a little history and a balance.
+    for (const pid of ids) {
+      let [acct] = await tx<{ id: string }[]>`
+        select ba.id from household_member hm join billing_account ba on ba.household_id = hm.household_id
+        where hm.person_id = ${pid} order by ba.created_at limit 1`;
+      if (!acct) {
+        const [who] = await tx<{ last: string }[]>`select last_name as last from person where id = ${pid}`;
+        const [hh] = await tx<{ id: string }[]>`
+          insert into household (organization_id, name, primary_person_id) values (${org.id}, ${`${who.last} household${DEMO}`}, ${pid}) returning id`;
+        await tx`insert into household_member (organization_id, household_id, person_id, relationship, can_charge) values (${org.id}, ${hh.id}, ${pid}, 'adult', true)`;
+        [acct] = await tx<{ id: string }[]>`
+          insert into billing_account (organization_id, household_id, name) values (${org.id}, ${hh.id}, ${`${who.last} house account${DEMO}`}) returning id`;
+      }
+      const [{ n: members }] = await tx<{ n: number }[]>`
+        select count(*)::int n from household_member where household_id = (select household_id from billing_account where id = ${acct.id})`;
+      const membership = offerings.get(members > 1 ? "Family membership 2026–27" : "Individual membership 2026–27")!;
+      const lines: [string, number, number, string, string | null][] = [
+        // description, cents, days ago, where, offering
+        [members > 1 ? "Family membership 2026–27" : "Individual membership 2026–27", membership.cents, 40, "online", membership.id],
+        ["Snack bar: hot chocolate ×2", 600, 12, "snack bar", null],
+        ["Pro shop: skate sharpening", 1200, 9, "pro shop", null],
+        ["Snack bar: pretzel and water", 650, 3, "snack bar", null],
+      ];
+      for (const [description, cents, ago, where, offeringId] of lines) {
+        await tx`insert into charge (organization_id, billing_account_id, person_id, offering_id, description, unit_amount_cents, amount_cents, channel, occurred_at)
+          values (${org.id}, ${acct.id}, ${pid}, ${offeringId}, ${`${description} · ${where}`}, ${cents}, ${cents}, 'demo', now() - make_interval(days => ${ago}))`;
+      }
+      await tx`insert into payment (organization_id, billing_account_id, amount_cents, method, status, received_at, processor_ref)
+        values (${org.id}, ${acct.id}, ${membership.cents}, 'card', 'succeeded', now() - interval '38 days', 'demo-seed')`;
+    }
+  });
+
+  const [c] = await sql<{ o: number; e: number; ch: number }[]>`
+    select (select count(*)::int from offering where details->>'demo' = 'true') o,
+      (select count(*)::int from entitlement where offering_id in (select id from offering where details->>'demo' = 'true')) e,
+      (select count(*)::int from charge where channel = 'demo') ch`;
+  console.log(`Demo data: ${c.o} offerings, ${c.e} registrations, ${c.ch} charges, ${ids.length} persona accounts.`);
+  await sql.end();
+}
+
+main().catch(async (e) => { console.error(e); await sql.end(); process.exit(1); });
