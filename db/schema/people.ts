@@ -11,7 +11,7 @@ import { groupKind, groupMemberSource, groupMembershipRule, householdRelationshi
 import { season, sport } from "./facility";
 import { organizationId } from "./tenancy";
 
-/** One record per human, whatever hats they wear. Minors are full Persons with no login. */
+/** One record per human, whatever roles they hold. Minors are full Persons with no login. */
 export const person = pgTable("person", {
   id: id(),
   organizationId: organizationId(),
@@ -89,7 +89,7 @@ export const guardianship = pgTable("guardianship", {
   check("not_own_guardian", sql`${t.guardianPersonId} <> ${t.minorPersonId}`),
 ]);
 
-/** Configuration row: a kind of hat (board member, front desk, program head, coach, volunteer…). */
+/** A Role: a named bundle of permissions (board member, front desk, program head, coach, volunteer…), edited by board admins. */
 export const roleType = pgTable("role_type", {
   id: id(),
   organizationId: organizationId(),
@@ -98,8 +98,21 @@ export const roleType = pgTable("role_type", {
   /** Staff tier from doc 01 (board, advisor, leadership, employee, coach, contractor, volunteer, member). */
   tier: text(),
   description: text(),
+  /** The built-in Club admin role: can't be retired and always keeps roles.manage. */
+  isSystem: boolean().notNull().default(false),
+  /** A retired role grants nothing and can't be assigned; its old assignments stay visible. */
+  retiredAt: at(),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex().on(t.organizationId, t.key)]);
+
+/** What a Role may do: one row per permission key from lib/permissions.ts. Keys are code; roles are data. */
+export const rolePermission = pgTable("role_permission", {
+  id: id(),
+  organizationId: organizationId(),
+  roleTypeId: uuid().notNull().references(() => roleType.id),
+  permission: text().notNull(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex().on(t.roleTypeId, t.permission)]);
 
 /** A named set of people. Groups overlap freely and drive eligibility, channels and permissions. */
 export const personGroup = pgTable("person_group", {
@@ -134,7 +147,7 @@ export const groupMember = pgTable("group_member", {
 }, (t) => [uniqueIndex().on(t.groupId, t.personId), index().on(t.personId)]);
 
 /**
- * A hat: (person, role type, scope, dates). Scope is a Group (a team, a committee,
+ * A role assignment: (person, role, scope, dates). Scope is a Group (a team, a committee,
  * a staff department such as Front Desk) or null for the whole club.
  */
 export const roleAssignment = pgTable("role_assignment", {
@@ -145,6 +158,9 @@ export const roleAssignment = pgTable("role_assignment", {
   scopeGroupId: uuid().references(() => personGroup.id),
   startsOn: date().notNull(),
   endsOn: date(),
+  /** Who made or ended it on the roles screen; null when it came from an import or seed. */
+  createdByPersonId: uuid().references((): AnyPgColumn => person.id),
+  endedByPersonId: uuid().references((): AnyPgColumn => person.id),
   createdAt: createdAt(),
 }, (t) => [index().on(t.personId), index().on(t.scopeGroupId)]);
 

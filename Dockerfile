@@ -7,6 +7,9 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
+# Migrations run at deploy (fly.toml release_command): copy the migrator's two packages out of pnpm's links.
+RUN mkdir -p /migrate/node_modules && cp -rL node_modules/drizzle-orm node_modules/postgres /migrate/node_modules/ \
+  && cp db/migrate-prod.mjs /migrate/migrate.mjs && cp -r db/migrations /migrate/migrations
 
 # Run: only the standalone output and static assets.
 FROM node:22-slim
@@ -15,6 +18,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
+COPY --from=build /migrate ./migrate
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

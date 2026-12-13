@@ -5,6 +5,10 @@ primary_region = "iad"
 
 [build]
 
+# Apply database migrations before each release goes live.
+[deploy]
+  release_command = "node migrate/migrate.mjs"
+
 [http_service]
   internal_port = 3000
   force_https = true
