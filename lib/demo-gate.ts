@@ -9,6 +9,11 @@
 export const DEMO_COOKIE = "rinq_demo";
 export const WELCOME_PATH = "/welcome";
 
+/** The club's public pages (about, calendar, news, join, donate): open to anyone, like the welcome screen. */
+const PUBLIC_PREFIXES = ["/about", "/calendar", "/news", "/join", "/donate"];
+export const isPublicPath = (pathname: string) =>
+  pathname === WELCOME_PATH || PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
 export const demoGateOn = () => process.env.NODE_ENV === "production" || process.env.RINQ_DEMO_GATE === "1";
 
 export function demoCredentials() {

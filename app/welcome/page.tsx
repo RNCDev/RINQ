@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sqlClient as sql } from "@/db/client";
-import { addDays, clock, colorOf, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, WEEKDAYS_LONG, weekdayOf, monthDay } from "@/lib/cal";
+import { addDays, clock, colorOf, timeSpan, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, WEEKDAYS_LONG, weekdayOf, monthDay } from "@/lib/cal";
 import { DEMO_COOKIE, demoCredentials, demoGateOn, demoToken, safeNext, sameText } from "@/lib/demo-gate";
 import { teamWeek, type CalSession } from "@/lib/schedule";
+import { NEWS, nextPublicSkate } from "@/lib/club";
 import { EnterForm } from "./EnterForm";
+import { NewsTicker } from "./NewsTicker";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "RINQ · Wissahickon Skating Club demo" };
@@ -98,6 +101,9 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const next = safeNext(params.next);
   if (await signedIn()) redirect(next);
   const r = await rinkPreview();
+  const { today, minute } = nowLocal();
+  const skate = nextPublicSkate(today, minute);
+  const news = NEWS.slice(0, 5).map((n) => ({ slug: n.slug, title: n.title, tag: n.tag, when: monthDay(n.date) }));
 
   return (
     <main className="welcome">
@@ -120,7 +126,19 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
             <p className="side__place"><span>Chestnut Hill <span className="side__star" aria-hidden="true">★</span><span className="sr-only">, since</span> 1956</span></p>
           </div>
         </header>
+        <NewsTicker items={news} />
+        {skate && (
+          <Link href={`/calendar${skate.day === today ? "" : `?start=${skate.day}`}`} className="side__next">
+            <span className="side__nextlabel">Next public skate</span>
+            <span><strong>{relativeDay(skate.day, today)}</strong> · {timeSpan(skate.startMin, skate.endMin)}</span>
+          </Link>
+        )}
         {r && <IcePlan r={r} />}
+        <nav className="side__actions" aria-label="Visit the club">
+          <Link href="/donate" className="rq-btn side__donate">Donate</Link>
+          <Link href="/calendar#book" className="rq-btn side__ghost">Book a party</Link>
+          <Link href="/about" className="side__more">About the club →</Link>
+        </nav>
       </aside>
 
       <div className="welcome__enter">
