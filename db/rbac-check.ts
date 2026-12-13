@@ -41,6 +41,145 @@ async function schemaChecks() {
     select count(*)::int n from role_assignment ra join role_type rt on rt.id = ra.role_type_id
     where rt.key = 'club_admin' and ra.scope_group_id is null and ra.starts_on <= current_date and (ra.ends_on is null or ra.ends_on >= current_date)`;
   ok("someone holds Club admin", adm.n > 0, `got ${adm.n}`);
+
+  // The migration's SQL default table and lib/roles-defaults.ts must agree.
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const file = readdirSync("db/migrations").find((f) => f.startsWith("0001_"))!;
+  const sqlPairs = [...readFileSync(`db/migrations/${file}`, "utf8").matchAll(/\('([a-z_]+)', '([a-z]+\.[a-z]+)'\)/g)].map((m) => `${m[1]}:${m[2]}`).sort();
+  const { DEFAULT_ROLE_PERMISSIONS } = await import("../lib/roles-defaults");
+  const tsPairs = Object.entries(DEFAULT_ROLE_PERMISSIONS).flatMap(([k, ps]) => ps.map((p) => `${k}:${p}`)).sort();
+  ok("migration defaults match lib/roles-defaults.ts", JSON.stringify(sqlPairs) === JSON.stringify(tsPairs), `${sqlPairs.length} vs ${tsPairs.length}`);
+}
+
+/** can(), groupsWhere(), groupsHeldOn() and ensureDefaultRoles() on throwaway rows. */
+async function canChecks() {
+  const { can, groupsWhere, groupsHeldOn } = await import("../lib/rbac");
+  const { ensureDefaultRoles } = await import("../lib/roles-defaults");
+  const [{ org }] = await sql<{ org: string }[]>`select id as org from organization order by created_at limit 1`;
+  const tag = `rbac-check ${Date.now()}`;
+  const made = { people: [] as string[], groups: [] as string[], roles: [] as string[] };
+  const person = async () => {
+    const [p] = await sql<{ id: string }[]>`insert into person (organization_id, first_name, last_name) values (${org}, 'Check', ${tag}) returning id`;
+    made.people.push(p.id);
+    return p.id;
+  };
+  const group = async (name: string, kind: string, parent: string | null = null) => {
+    const [g] = await sql<{ id: string }[]>`insert into person_group (organization_id, name, kind, parent_group_id)
+      values (${org}, ${`${tag} ${name}`}, ${kind}::group_kind, ${parent}) returning id`;
+    made.groups.push(g.id);
+    return g.id;
+  };
+  const role = async (name: string, permissions: string[]) => {
+    const [r] = await sql<{ id: string }[]>`insert into role_type (organization_id, key, name) values (${org}, ${`${tag}-${name}`}, ${name}) returning id`;
+    for (const k of permissions) await sql`insert into role_permission (organization_id, role_type_id, permission) values (${org}, ${r.id}, ${k})`;
+    made.roles.push(r.id);
+    return r.id;
+  };
+  const assign = (p: string, r: string, g: string | null, starts = "2020-01-01", ends: string | null = null) =>
+    sql`insert into role_assignment (organization_id, person_id, role_type_id, scope_group_id, starts_on, ends_on)
+      values (${org}, ${p}, ${r}, ${g}, ${starts}::date, ${ends}::date)`;
+  const day = async (n: number) => (await sql<{ d: string }[]>`select to_char(current_date + ${n}::int, 'YYYY-MM-DD') d`)[0].d;
+
+  try {
+    const D = await group("Division", "program");
+    const T = await group("Team", "team", D);
+    const board = await group("Board", "committee");
+    const teamRole = await role("Coach", ["team.manage"]);
+    const clubRole = await role("Office", ["club.view"]);
+
+    const a = await person();
+    await assign(a, teamRole, D);
+    ok("role on a division covers its team", await can(a, "team.manage", T));
+    const gw = await groupsWhere(a, "team.manage");
+    ok("groupsWhere includes division and team", gw !== "club" && gw.includes(D) && gw.includes(T), JSON.stringify(gw));
+    ok("no permission it doesn't grant", !(await can(a, "club.view")));
+
+    const b = await person();
+    await assign(b, teamRole, T);
+    ok("role on a team doesn't cover its division", !(await can(b, "team.manage", D)));
+    ok("role on a team covers that team", await can(b, "team.manage", T));
+
+    const c = await person();
+    await assign(c, teamRole, null);
+    ok("club-wide scopable role: groupsWhere is club", (await groupsWhere(c, "team.manage")) === "club");
+    ok("club-wide scopable role covers any team", await can(c, "team.manage", T));
+    ok("groupsHeldOn ignores club-wide", (await groupsHeldOn(c, "team.manage")).length === 0);
+    ok("groupsHeldOn lists group-held", (await groupsHeldOn(a, "team.manage")).includes(T));
+
+    const d = await person();
+    await assign(d, clubRole, T);
+    ok("club-wide-only permission held on a team grants nothing", !(await can(d, "club.view")));
+    const e = await person();
+    await assign(e, clubRole, board);
+    ok("club-wide-only permission held on a committee counts", await can(e, "club.view"));
+    const f = await person();
+    await assign(f, clubRole, null);
+    ok("club-wide-only permission held club-wide counts", await can(f, "club.view"));
+
+    const g = await person();
+    await assign(g, clubRole, null, "2020-01-01", await day(-1));
+    ok("ended yesterday grants nothing", !(await can(g, "club.view")));
+    const h = await person();
+    await assign(h, clubRole, null, "2020-01-01", await day(0));
+    ok("ending today still grants", await can(h, "club.view"));
+    const i = await person();
+    await assign(i, clubRole, null, await day(1));
+    ok("starting tomorrow grants nothing", !(await can(i, "club.view")));
+
+    const retired = await role("Old office", ["club.view"]);
+    await sql`update role_type set retired_at = now() where id = ${retired}`;
+    const j = await person();
+    await assign(j, retired, null);
+    ok("retired role grants nothing", !(await can(j, "club.view")));
+
+    const unknown = await role("Odd", ["no.such.thing"]);
+    const k = await person();
+    await assign(k, unknown, null);
+    ok("unknown permission key is ignored", (await groupsWhere(k, "club.view" as never)) !== "club");
+
+    // A loop in the group tree must not hang the check.
+    await sql`update person_group set parent_group_id = ${T} where id = ${D}`;
+    const t0 = Date.now();
+    const looped = await can(a, "team.manage", T);
+    ok("a loop in the group tree doesn't hang", Date.now() - t0 < 2000 && looped);
+    await sql`update person_group set parent_group_id = null where id = ${D}`;
+
+    // ensureDefaultRoles is idempotent and never undoes an admin's edit.
+    const countRp = async () => (await sql<{ n: number }[]>`select count(*)::int n from role_permission`)[0].n;
+    await ensureDefaultRoles(org);
+    const n1 = await countRp();
+    await ensureDefaultRoles(org);
+    ok("ensureDefaultRoles is idempotent", (await countRp()) === n1);
+    const [comm] = await sql<{ id: string }[]>`select id from role_type where organization_id = ${org} and key in ('commissioner', 'board_member') order by key limit 1`;
+    if (comm) {
+      await sql`delete from role_permission where role_type_id = ${comm.id} and permission = 'accounts.view'`;
+      await ensureDefaultRoles(org);
+      const [back] = await sql<{ n: number }[]>`select count(*)::int n from role_permission where role_type_id = ${comm.id} and permission = 'accounts.view'`;
+      ok("ensureDefaultRoles doesn't undo an edit", back.n === 0);
+      await sql`insert into role_permission (organization_id, role_type_id, permission) values (${org}, ${comm.id}, 'accounts.view')`;
+    }
+    // A default role an admin emptied on screen (so it has a change-log entry) stays empty.
+    const emptied = await role("Emptied", []);
+    await sql`update role_type set key = 'team_manager_x' where id = ${emptied}`;
+    const { DEFAULT_ROLE_PERMISSIONS } = await import("../lib/roles-defaults");
+    DEFAULT_ROLE_PERMISSIONS.team_manager_x = ["team.manage"];
+    const [ev] = await sql<{ id: string }[]>`insert into audit_event (organization_id, action, entity, entity_id) values (${org}, 'role.permissions', 'role', ${emptied}) returning id`;
+    await ensureDefaultRoles(org);
+    const [still] = await sql<{ n: number }[]>`select count(*)::int n from role_permission where role_type_id = ${emptied}`;
+    ok("an emptied role isn't refilled", still.n === 0, `got ${still.n}`);
+    await sql`delete from audit_event where id = ${ev.id}`;
+    await ensureDefaultRoles(org);
+    const [filled] = await sql<{ n: number }[]>`select count(*)::int n from role_permission where role_type_id = ${emptied}`;
+    ok("an untouched empty default role is filled", filled.n === 1, `got ${filled.n}`);
+    delete DEFAULT_ROLE_PERMISSIONS.team_manager_x;
+  } finally {
+    await sql`delete from role_assignment where person_id = any(${made.people})`;
+    await sql`delete from role_permission where role_type_id = any(${made.roles})`;
+    await sql`delete from role_type where id = any(${made.roles})`;
+    await sql`update person_group set parent_group_id = null where id = any(${made.groups})`;
+    await sql`delete from person_group where id = any(${made.groups})`;
+    await sql`delete from person where id = any(${made.people})`;
+  }
 }
 
 async function main() {
@@ -48,6 +187,7 @@ async function main() {
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("schema")) await schemaChecks();
+  if (run("can")) await canChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

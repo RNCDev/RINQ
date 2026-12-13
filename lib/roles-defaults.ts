@@ -26,3 +26,48 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
 
 /** Group kinds that count as the club itself for club-wide-only permissions (the Board, Front desk). */
 export const CLUB_BODY_KINDS = ["committee", "staff_department"] as const;
+
+export const CLUB_ADMIN = {
+  key: CLUB_ADMIN_KEY,
+  name: "Club admin",
+  tier: "governance",
+  description: "Manages roles and who holds them. Built in: it can't be retired.",
+};
+
+/**
+ * Makes sure an organization has its default roles working. Idempotent, and never undoes
+ * an admin's edit: defaults go only to roles with no permissions and no change-log entry.
+ * 1. Creates the Club admin role if missing.
+ * 2. Gives default roles (DEFAULT_ROLE_PERMISSIONS) their permissions.
+ * 3. If nobody holds Club admin, gives it to everyone holding an active governance- or
+ *    staff-category role club-wide (no group, or a committee / staff department).
+ */
+export async function ensureDefaultRoles(orgId: string) {
+  const { sqlClient: sql } = await import("@/db/client");
+  const bodies = [...CLUB_BODY_KINDS] as string[];
+  await sql.begin(async (tx) => {
+    await tx`insert into role_type (organization_id, key, name, tier, description, is_system)
+      select ${orgId}, ${CLUB_ADMIN.key}, ${CLUB_ADMIN.name}, ${CLUB_ADMIN.tier}, ${CLUB_ADMIN.description}, true
+      where not exists (select 1 from role_type where organization_id = ${orgId} and key = ${CLUB_ADMIN.key})`;
+    const pairs = Object.entries(DEFAULT_ROLE_PERMISSIONS).flatMap(([key, ps]) => ps.map((p) => [key, p]));
+    await tx`insert into role_permission (organization_id, role_type_id, permission)
+      select r.organization_id, r.id, d.permission
+      from role_type r
+      join (select * from unnest(${pairs.map((x) => x[0])}::text[], ${pairs.map((x) => x[1])}::text[]) as t(key, permission)) d on d.key = r.key
+      where r.organization_id = ${orgId}
+        and not exists (select 1 from role_permission x where x.role_type_id = r.id)
+        and not exists (select 1 from audit_event e where e.entity_id = r.id)`;
+    await tx`insert into role_assignment (organization_id, person_id, role_type_id, starts_on)
+      select distinct a.organization_id, a.person_id, admin.id, current_date
+      from role_assignment a
+      join role_type t on t.id = a.role_type_id
+      left join person_group g on g.id = a.scope_group_id
+      join role_type admin on admin.organization_id = a.organization_id and admin.key = ${CLUB_ADMIN.key}
+      where a.organization_id = ${orgId}
+        and t.tier in ('governance', 'staff') and t.retired_at is null
+        and (a.scope_group_id is null or g.kind::text = any(${bodies}))
+        and a.starts_on <= current_date and (a.ends_on is null or a.ends_on >= current_date)
+        and not exists (select 1 from role_assignment x where x.role_type_id = admin.id
+          and x.starts_on <= current_date and (x.ends_on is null or x.ends_on >= current_date))`;
+  });
+}
