@@ -208,3 +208,4 @@ a { color: var(--link); }
 .program__price { font-size: 22px; line-height: 28px; white-space: nowrap; }
 .program__go { align-items: flex-end; }
 .program__go .rq-btn { flex: none; }
+.amount--credit { color: var(--ok-ink); }

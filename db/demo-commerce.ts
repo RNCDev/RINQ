@@ -108,7 +108,7 @@ async function main() {
         values (${org.id}, ${membership.id}, ${pid}, ${acct.id}, 'active', now() - interval '40 days', ${JSON.stringify({ demo: true })}::jsonb) returning id`;
       for (const [description, cents, ago, where, offeringId] of lines) {
         await tx`insert into charge (organization_id, billing_account_id, person_id, offering_id, entitlement_id, description, unit_amount_cents, amount_cents, channel, occurred_at)
-          values (${org.id}, ${acct.id}, ${pid}, ${offeringId}, ${offeringId ? held.id : null}, ${`${description} · ${where}`}, ${cents}, ${cents}, 'demo', now() - make_interval(days => ${ago}))`;
+          values (${org.id}, ${acct.id}, ${pid}, ${offeringId}, ${offeringId ? held.id : null}, ${offeringId ? `${description} · ${where}` : description}, ${cents}, ${cents}, 'demo', now() - make_interval(days => ${ago}))`;
       }
       await tx`insert into payment (organization_id, billing_account_id, amount_cents, method, status, received_at, processor_ref)
         values (${org.id}, ${acct.id}, ${membership.cents}, 'card', 'succeeded', now() - interval '38 days', 'demo-seed')`;

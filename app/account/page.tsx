@@ -1,0 +1,89 @@
+import Link from "next/link";
+import { accountDetail } from "@/lib/commerce";
+import { organizationName } from "@/lib/queries";
+import { requirePerson } from "@/lib/session";
+import { AppBar } from "../AppBar";
+import { Avatar, Insight, PageHead, usd } from "../ui";
+import { payBalance } from "./actions";
+
+export const dynamic = "force-dynamic";
+
+const standingBadge: Record<string, string> = { good: "rq-badge--ok", reminded: "rq-badge--warn", charging_blocked: "rq-badge--bad", closed: "" };
+const standingText: Record<string, string> = { good: "Good standing", reminded: "Reminder sent", charging_blocked: "Charging paused", closed: "Closed" };
+const when = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ paid?: string }> }) {
+  const me = await requirePerson();
+  const { paid } = await searchParams;
+  const [org, { account, lines, members }] = await Promise.all([organizationName(me.organizationId), accountDetail(me.id)]);
+  const paidCents = Number(paid) || 0;
+
+  return (
+    <>
+      <AppBar who={me} current="account" />
+      <main className="page">
+        <PageHead eyebrow={`${org} · Account`} title="House account"
+          sub="Snack bar, pro shop, programs and memberships, all on one monthly bill for your household." />
+
+        {paidCents > 0 && (
+          <div className="insights">
+            <Insight tone="ok" icon="spark" eyebrow="Payment recorded" title={`Thanks: ${usd(paidCents)} paid`} text="Demo only: no card was charged." />
+          </div>
+        )}
+
+        {!account ? (
+          <div className="rq-card"><span className="empty">No house account yet. The front desk sets one up when your household joins.</span></div>
+        ) : (
+          <div className="split">
+            <section className="section" aria-labelledby="activity">
+              <div className="section__head"><h2 id="activity" className="section__title">Recent activity</h2></div>
+              {lines.length === 0 ? <div className="rq-card"><span className="empty">Nothing on the account yet.</span></div> : (
+                <div className="rq-table-wrap">
+                  <table className="rq-table">
+                    <thead><tr><th>Date</th><th>What</th><th>For</th><th className="rq-num">Amount</th></tr></thead>
+                    <tbody>{lines.map((l, i) => (
+                      <tr key={i}>
+                        <td className="rq-reading">{when(l.at)}</td>
+                        <td>{l.description}</td>
+                        <td>{l.person ?? "—"}</td>
+                        <td className={`rq-num rq-reading${l.kind === "payment" ? " amount--credit" : ""}`}>{usd(l.amountCents)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <aside className="section" style={{ gap: "var(--space-4)" }} aria-label="Balance and household">
+              <form action={payBalance} className="rq-card">
+                <span className="rq-label">Balance</span>
+                <div className="row">
+                  <span className="stat grow rq-reading">{usd(account.balanceCents)}</span>
+                  <span className={`rq-badge ${standingBadge[account.standing] ?? ""}`}>{standingText[account.standing] ?? account.standing}</span>
+                </div>
+                <div className="small muted">{account.name}</div>
+                {account.balanceCents > 0 ? (
+                  <>
+                    <button className="rq-btn rq-btn--primary" type="submit">{`Pay ${usd(account.balanceCents)} now`}</button>
+                    <span className="small muted">Demo: no card is charged.</span>
+                  </>
+                ) : <span className="small muted">Nothing due. Thanks!</span>}
+              </form>
+              <div className="rq-card">
+                <span className="rq-label">Household</span>
+                {members.map((m) => (
+                  <div key={m.id} className="row">
+                    <Avatar first={m.firstName} last={m.lastName} size="sm" />
+                    <span className="grow">{m.firstName} {m.lastName}</span>
+                    <span className="small muted">{m.relationship === "dependent" ? "Dependent" : "Adult"}</span>
+                  </div>
+                ))}
+                <Link className="small" href="/register">Register someone for a program →</Link>
+              </div>
+            </aside>
+          </div>
+        )}
+      </main>
+    </>
+  );
+}
