@@ -1,0 +1,81 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { colorOf } from "@/lib/cal";
+import { seesClub } from "@/lib/nav";
+import { accountsOwing, clubStats, divisions, hats, minorsWithoutGuardian, organizationName, searchPeople } from "@/lib/queries";
+import { requirePerson } from "@/lib/session";
+import { AppBar } from "../AppBar";
+import { Insight, PageHead, usd } from "../ui";
+
+export const dynamic = "force-dynamic";
+
+export default async function ClubPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const me = await requirePerson();
+  if (!seesClub(await hats(me.id))) redirect("/home");
+  const q = ((await searchParams).q ?? "").slice(0, 60);
+  const org = me.organizationId;
+  const [name, stats, divs, noGuardian, owing, hits] = await Promise.all([
+    organizationName(org), clubStats(org), divisions(org), minorsWithoutGuardian(org), accountsOwing(org), q.trim() ? searchPeople(org, q) : Promise.resolve([]),
+  ]);
+
+  return (
+    <>
+      <AppBar who={me} current="club" />
+      <main className="page">
+        <PageHead eyebrow={`${name} · Club`} title="The club" sub="Everyone, every team, and the gaps to close. Staff and board only.">
+          <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
+        </PageHead>
+
+        <div className="insights">
+          {noGuardian > 0 && (
+            <Insight tone="warn" icon="shield" eyebrow="Rosters" title={`${noGuardian} ${noGuardian === 1 ? "minor has" : "minors have"} no guardian on file`}
+              text="Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out." />
+          )}
+          <Insight tone="info" icon="users" eyebrow="House accounts" title={`${owing.n} ${owing.n === 1 ? "account owes" : "accounts owe"} ${usd(owing.cents)}`}
+            text="Balances on house accounts right now. Demo history only." />
+        </div>
+
+        <section className="section" aria-labelledby="people">
+          <div className="section__head"><h2 id="people" className="section__title">People</h2></div>
+          <div className="grid grid--5">
+            {([["People", stats.people], ["Minors", stats.minors], ["Households", stats.households], ["Teams", stats.teams], ["Roster spots", stats.rosterSpots]] as const).map(([k, v]) => (
+              <div key={k} className="rq-card"><span className="rq-label">{k}</span><span className="stat">{v.toLocaleString("en-US")}</span></div>
+            ))}
+          </div>
+          <form className="row club__search" role="search">
+            <label className="rq-field grow">
+              <span className="rq-field__label">Find someone</span>
+              <input className="rq-input" name="q" defaultValue={q} placeholder="First or last name" />
+            </label>
+            <button className="rq-btn rq-btn--primary" type="submit">Search</button>
+          </form>
+          {q.trim() && (hits.length === 0 ? <div className="rq-card"><span className="empty">{`Nobody matches “${q}”.`}</span></div> : (
+            <div className="rq-table-wrap">
+              <table className="rq-table">
+                <thead><tr><th>Name</th><th className="rq-num">Age</th><th>Teams</th><th>Household</th></tr></thead>
+                <tbody>{hits.map((p) => (
+                  <tr key={p.id}><td>{p.name}</td><td className="rq-num">{p.age ?? "—"}</td><td>{p.teams ?? "—"}</td><td>{p.household ?? "—"}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ))}
+        </section>
+
+        <section className="section" aria-labelledby="divs">
+          <div className="section__head"><h2 id="divs" className="section__title">Divisions</h2></div>
+          <div className="rq-table-wrap">
+            <table className="rq-table">
+              <thead><tr><th>Division / program</th><th className="rq-num">Teams &amp; programs</th><th className="rq-num">Roster spots</th></tr></thead>
+              <tbody>{divs.map((d) => (
+                <tr key={d.name}>
+                  <td><span className="row"><span className={`rq-avatar rq-avatar--sm rq-avatar--${colorOf(d.name)}`} aria-hidden="true">{d.name[0]}</span>{d.name}</span></td>
+                  <td className="rq-num">{d.teams}</td><td className="rq-num">{d.players}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </>
+  );
+}

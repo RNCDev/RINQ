@@ -209,3 +209,4 @@ a { color: var(--link); }
 .program__go { align-items: flex-end; }
 .program__go .rq-btn { flex: none; }
 .amount--credit { color: var(--ok-ink); }
+.club__search { align-items: flex-end; } .club__search .rq-btn { flex: none; }

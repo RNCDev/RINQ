@@ -136,3 +136,31 @@ export async function roster(teamId: string) {
     where gm.group_id = ${teamId}
     order by nullif(regexp_replace(coalesce(gm.jersey_number, ''), '\\D', '', 'g'), '')::int nulls last, p.last_name`;
 }
+
+export type PersonHit = { id: string; name: string; age: number | null; teams: string | null; household: string | null };
+/** Staff people search: first, last or preferred name, case-insensitive; at most 25. */
+export async function searchPeople(organizationId: string, q: string) {
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 3);
+  if (!words.length) return [];
+  const like = words.map((w) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  return sql<PersonHit[]>`
+    select p.id, coalesce(p.preferred_name, p.first_name) || ' ' || p.last_name as name, date_part('year', age(p.date_of_birth))::int as age,
+      (select string_agg(t.name, ' · ' order by t.name) from group_member gm join person_group t on t.id = gm.group_id where gm.person_id = p.id) as teams,
+      (select h.name from household_member hm join household h on h.id = hm.household_id where hm.person_id = p.id order by h.created_at limit 1) as household
+    from person p
+    where p.organization_id = ${organizationId}
+      and lower(coalesce(p.preferred_name, '') || ' ' || p.first_name || ' ' || p.last_name) like all(${like}::text[])
+    order by p.last_name, p.first_name
+    limit 25`;
+}
+
+/** House accounts with money owed: how many, and the total. */
+export async function accountsOwing(organizationId: string) {
+  const [row] = await sql<{ n: number; cents: number }[]>`
+    select count(*)::int as n, coalesce(sum(bal), 0)::int as cents from (
+      select (select coalesce(sum(amount_cents), 0) from charge where billing_account_id = ba.id and status = 'posted')
+           - (select coalesce(sum(amount_cents), 0) from payment where billing_account_id = ba.id and status = 'succeeded') as bal
+      from billing_account ba where ba.organization_id = ${organizationId}) x
+    where bal > 0`;
+  return row;
+}
