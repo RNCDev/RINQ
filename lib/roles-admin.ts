@@ -269,3 +269,10 @@ export async function changeLog(orgId: string, limit = 100, roleId?: string): Pr
     order by e.at desc limit ${limit}`;
   return rows.map((e) => ({ id: e.id, at: e.at, actor: e.actor ?? "Someone", text: describe(e) }));
 }
+
+/** A person's name, if they're in the organization (for the Assign form's picked person). */
+export async function personInOrg(orgId: string, personId: string | undefined) {
+  if (!isId(personId)) return null;
+  const [p] = await sql<{ id: string; name: string }[]>`select id, first_name || ' ' || last_name as name from person where id = ${personId} and organization_id = ${orgId}`;
+  return p ?? null;
+}
