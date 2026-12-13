@@ -265,6 +265,11 @@ export function describe(e: Pick<Ev, "action" | "before" | "after">): string {
     case "role.copy": return `copied ${q(b.name)} to ${q(a.name)}`;
     case "assignment.create": return `gave ${q(a.role)} to ${a.person} (${a.scope ?? "whole club"}) from ${a.startsOn}`;
     case "assignment.end": return `ended ${b.person}'s ${q(b.role)} (${b.scope ?? "whole club"})`;
+    case "message.pin": case "message.unpin": case "message.remove": {
+      const verb = { "message.pin": "pinned", "message.unpin": "unpinned", "message.remove": "removed" }[e.action];
+      const body = String(b.body ?? "");
+      return `${verb} a message in ${q(b.where ?? "a chat")}${body ? `: ${q(body.length > 60 ? `${body.slice(0, 60)}…` : body)}` : ""}`;
+    }
     default: return e.action;
   }
 }

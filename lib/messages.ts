@@ -82,7 +82,7 @@ async function mayOpen(personId: string, c: Row) {
 
 async function ensure(org: string, personId: string, groups: string[]) {
   await sql`insert into conversation (organization_id, kind, person_id) values (${org}, 'office', ${personId}) on conflict do nothing`;
-  await sql`insert into conversation (organization_id, kind) select ${org}, 'club' where not exists (select 1 from conversation where organization_id = ${org} and kind = 'club')`;
+  await sql`insert into conversation (organization_id, kind) select ${org}, 'club' where not exists (select 1 from conversation where organization_id = ${org} and kind = 'club') on conflict do nothing`;
   if (groups.length) {
     await sql`insert into conversation (organization_id, kind, group_id) select ${org}, 'group', g from unnest(${groups}::uuid[]) g on conflict do nothing`;
   }
@@ -187,7 +187,7 @@ export async function postMessage(personId: string, conversationId: string, body
   const c = await convRow(conversationId);
   if (!c || !(await mayOpen(personId, c))) return "notfound";
   const text = typeof body === "string" ? body.trim() : "";
-  if (!text || text.length > MAX) return "invalid";
+  if (!text || text.length > MAX || text.includes("\u0000")) return "invalid";
   let announcement = Boolean(opts.announcement);
   if (c.kind === "club") {
     if (!(await mayAnnounce(personId, c))) return "denied";
@@ -210,11 +210,13 @@ async function moderate(personId: string, messageId: string, change: (tx: Tx, m:
   if (!(await mayOpen(personId, c))) return "notfound";
   if (!(await mayModerate(personId, c))) return "denied";
   if (m.removed) return "invalid";
+  const [{ where }] = await sql<{ where: string }[]>`select case ${c.kind} when 'club' then 'Club announcements' when 'office' then 'a Club office thread'
+    else (select name from person_group where id = ${c.groupId}) end as where`;
   return sql.begin(async (tx) => {
     const action = await change(tx, m);
     if (!action) return "invalid" as const;
     await tx`insert into audit_event (organization_id, actor_person_id, action, entity, entity_id, before, after)
-      values (${m.org}, ${personId}, ${action}, 'message', ${m.id}, ${JSON.stringify({ body: m.body.slice(0, 200), pinned: m.pinned })}::jsonb, null)`;
+      values (${m.org}, ${personId}, ${action}, 'message', ${m.id}, ${JSON.stringify({ body: m.body.slice(0, 200), pinned: m.pinned, where })}::jsonb, null)`;
     return "ok" as const;
   });
 }

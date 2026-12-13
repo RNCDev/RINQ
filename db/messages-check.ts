@@ -171,12 +171,62 @@ async function resetChecks() {
   ok("loadDemo resets messages", (await counts()) === before, `${before} vs ${await counts()}`);
 }
 
+/** Findings from the final review. Run after "reset"; leaves the demo freshly loaded. */
+async function reviewChecks() {
+  const M = await import("../lib/messages");
+  const { loadDemo } = await import("../lib/demo-data");
+  const { listPersonas } = await import("../lib/personas");
+  const { describe } = await import("../lib/roles-admin");
+  const { groupsHeldOn } = await import("../lib/rbac");
+  await loadDemo();
+  const people = (await listPersonas()).personas.filter((x) => x.personId);
+
+  // A NUL in a message is refused, not a crash.
+  const anyone = people[0].personId!;
+  const office = (await M.myConversations(anyone)).find((c) => c.kind === "office")!;
+  const nul = await M.postMessage(anyone, office.id, "a\u0000b", {}).catch((e) => `threw ${e.code ?? e}`);
+  ok("a message with a NUL character is refused", nul === "invalid", String(nul));
+
+  // The seeded team post goes in a team the persona manages, else one they're on.
+  for (const p of people) {
+    const managed = await groupsHeldOn(p.personId!, "team.manage");
+    const roster = (await sql<{ id: string }[]>`select gm.group_id id from group_member gm join person_group g on g.id = gm.group_id
+      where gm.person_id = ${p.personId} and g.kind = 'team' and (gm.ends_on is null or gm.ends_on >= current_date)`).map((r) => r.id);
+    const want = (await sql<{ id: string }[]>`select id from person_group where kind = 'team' and id = any(${managed.length ? managed : roster}::uuid[])`).map((r) => r.id);
+    if (!want.length) continue;
+    const [hit] = await sql<{ n: number }[]>`select count(*)::int n from message m join conversation c on c.id = m.conversation_id
+      where m.is_announcement and m.pinned_at is not null and c.group_id = any(${want}::uuid[])`;
+    ok(`${p.label}: seeded team post is in ${managed.length ? "a team they manage" : "their team"}`, hit.n >= 1);
+  }
+
+  // Pins and removals read as sentences in the change log, naming the chat.
+  const [pinned] = await sql<{ id: string; title: string }[]>`select m.id, g.name title from message m join conversation c on c.id = m.conversation_id
+    join person_group g on g.id = c.group_id where m.pinned_at is not null limit 1`;
+  const [mod] = await sql<{ id: string }[]>`select ra.person_id id from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+    where rt.key = 'club_admin' and ra.scope_group_id is null and (ra.ends_on is null or ra.ends_on >= current_date) limit 1`;
+  const unpin = await M.setPinned(mod.id, pinned.id, false);
+  const [ev] = await sql<{ action: string; before: Record<string, unknown> }[]>`select action, before from audit_event where entity = 'message' order by at desc limit 1`;
+  const text = ev ? describe({ action: ev.action, before: ev.before, after: null }) : "";
+  ok("unpinning is logged as a sentence naming the chat", unpin === "ok" && text.startsWith("unpinned a message in") && text.includes(pinned.title), `${unpin}: ${text}`);
+  ok("removal reads as a sentence", describe({ action: "message.remove", before: { body: "Hi", where: "U12" }, after: null }).startsWith("removed a message in “U12”"));
+
+  // Opening Messages from several tabs at once, just after a reset, doesn't trip the one-club-chat rule.
+  const club = sql`select id from conversation where kind = 'club'`;
+  await sql`delete from conversation_read where conversation_id in (${club})`;
+  await sql`delete from message where conversation_id in (${club})`;
+  await sql`delete from conversation where kind = 'club'`;
+  const many = await Promise.all(people.flatMap((p) => Array(10).fill(p)).map((p) => M.myConversations(p.personId!).then(() => "ok", (e) => `threw ${e.code ?? e}`)));
+  ok("concurrent first visits create one club chat without error", many.every((x) => x === "ok"), many.join(","));
+  await loadDemo();
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("rules")) await rulesChecks();
   if (run("reset")) await resetChecks();
+  if (run("review")) await reviewChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

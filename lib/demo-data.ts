@@ -18,6 +18,7 @@ import { sqlClient as sql } from "@/db/client";
 import { listPersonas } from "./personas";
 import { ensureDefaultRoles } from "./roles-defaults";
 import { myConversations } from "./messages";
+import { groupsHeldOn } from "./rbac";
 
 const DEMO = " (demo)";
 
@@ -195,7 +196,12 @@ async function seedMessages(personIds: string[]) {
     }
     const office = convs.find((c) => c.kind === "office");
     if (office) await post(office.id, "Welcome to RINQ. Questions about registration, your account or anything else? Write here and the club office will answer.");
-    const team = convs.find((c) => c.kind === "group" && !done.has(c.id));
+    // A team they manage, else a team they're on, else their first chat.
+    const managed = await groupsHeldOn(pid, "team.manage");
+    const onRoster = (await sql<{ id: string }[]>`select group_id id from group_member where person_id = ${pid} and (ends_on is null or ends_on >= current_date)`).map((r) => r.id);
+    const teams = new Set((await sql<{ id: string }[]>`select id from person_group where kind = 'team'`).map((r) => r.id));
+    const chats = convs.filter((c) => c.kind === "group" && !done.has(c.id));
+    const team = [managed, onRoster].map((ids) => chats.find((c) => teams.has(c.groupId!) && ids.includes(c.groupId!))).find(Boolean) ?? chats[0];
     if (team) {
       done.add(team.id);
       await post(team.id, `Welcome to the ${team.title} chat. Ice times are on the Calendar; post here if you can't make one.`, { announce: true, ago: "1 day" });

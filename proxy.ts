@@ -5,10 +5,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { DEMO_COOKIE, WELCOME_PATH, demoCredentials, demoGateOn, demoToken, isPublicPath, sameText } from "@/lib/demo-gate";
 
+/** Photos in public/club. The folder shares its name with the /club pages, which stay gated. */
+const CLUB_PHOTO = /^\/club\/[^/]+\.(?:jpe?g|png|webp|svg)$/i;
+
 export async function proxy(request: NextRequest) {
   if (!demoGateOn()) return;
   const { pathname, search } = request.nextUrl;
-  if (isPublicPath(pathname)) return;
+  if (isPublicPath(pathname) || CLUB_PHOTO.test(pathname)) return;
 
   const creds = demoCredentials();
   if (!creds) return new NextResponse("Demo gate is not configured.", { status: 503 });
@@ -23,5 +26,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Static files and pictures load without the cookie; everything else is gated.
-  matcher: ["/((?!_next/|favicon.ico|icon.svg|hero/|brand/|club/).*)"],
+  matcher: ["/((?!_next/|favicon.ico|icon.svg|hero/|brand/).*)"],
 };
