@@ -38,7 +38,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           sub="Pick a person to see RINQ the way they do: the club office, a player who runs a team, or a parent with kids on the ice." />
         {error === "unknown" && <p className="formerror" role="alert">That person isn&apos;t in this database.</p>}
         {error === "reset" && <p className="formerror" role="alert">The demo can&apos;t be reset on this server.</p>}
-        {reset === "1" && <p className="small" role="status">The demo is back to how it started: registrations and payments made since are gone.</p>}
+        {reset === "1" && <p className="small" role="status">The demo is back to how it started: registrations, payments and role changes made since are gone.</p>}
         <div className="grid grid--2">
           {personas.map((p, i) => (
             <form key={`${p.firstName} ${p.lastName}`} action={logInAs}>

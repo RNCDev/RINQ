@@ -294,6 +294,51 @@ async function adminChecks() {
   }
 }
 
+/** "Reset the demo" (loadDemo) puts roles back the way they were before anyone edited them on screen. */
+async function resetChecks() {
+  const A = await import("../lib/roles-admin");
+  const { loadDemo } = await import("../lib/demo-data");
+  const state = async () => JSON.stringify(await sql`
+    select rt.key, rt.name, rt.tier, rt.description, rt.retired_at is null as live,
+      array(select permission from role_permission rp where rp.role_type_id = rt.id order by 1) as perms,
+      (select count(*)::int from role_assignment ra where ra.role_type_id = rt.id and (ra.ends_on is null or ra.ends_on >= current_date)) as active
+    from role_type rt order by rt.organization_id, rt.key`);
+  const events = async () => (await sql<{ n: number }[]>`select count(*)::int n from audit_event`)[0].n;
+  await loadDemo();
+  const before = await state();
+  ok("loadDemo clears the change log", (await events()) === 0);
+
+  const [{ org }] = await sql<{ org: string }[]>`select id as org from organization order by created_at limit 1`;
+  const [admin] = await sql<{ id: string }[]>`select ra.person_id id from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+    where rt.key = 'club_admin' and rt.organization_id = ${org} and (ra.ends_on is null or ra.ends_on >= current_date) order by 1 limit 1`;
+  const role = async (key: string) => (await sql<{ id: string }[]>`select id from role_type where organization_id = ${org} and key = ${key}`)[0]?.id;
+  const [someone] = await sql<{ id: string }[]>`select id from person where organization_id = ${org} order by id limit 1`;
+
+  const made = await A.createRole(admin.id, { name: "Reset check role", permissions: ["club.view"] });
+  if (typeof made === "object") {
+    await A.assignRole(admin.id, { roleId: made.id, personId: someone.id, groupId: null });
+    await A.copyRole(admin.id, made.id);
+  }
+  const edit = (await role("commissioner")) ?? (await role("board_member"));
+  if (edit) {
+    await A.setRolePermissions(admin.id, edit, ["club.view"]);
+    await A.updateRole(admin.id, edit, { name: "Renamed by check", description: "x", category: "other" });
+  }
+  const staff = (await role("club_staff")) ?? (await role("front_desk"));
+  if (staff) await A.setRolePermissions(admin.id, staff, []);
+  const owner = (await role("team_owner")) ?? (await role("program_head"));
+  if (owner) await A.retireRole(admin.id, owner);
+  const [imported] = await sql<{ id: string }[]>`select ra.id from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+    where rt.organization_id = ${org} and rt.key <> 'club_admin' and ra.created_by_person_id is null and ra.ends_on is null order by ra.id limit 1`;
+  if (imported) await A.endAssignment(admin.id, imported.id);
+  ok("the edits changed something", (await state()) !== before);
+
+  await loadDemo();
+  const after = await state();
+  ok("loadDemo puts roles back as they were", after === before, "diff the role state");
+  ok("and clears the change log again", (await events()) === 0);
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -302,6 +347,7 @@ async function main() {
   if (run("can")) await canChecks();
   if (run("tabs")) await tabsChecks();
   if (run("admin")) await adminChecks();
+  if (run("reset")) await resetChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

@@ -38,7 +38,8 @@ It follows the revised core in [doc 02](../docs/Wissahickon%20Rink%20modeling/02
 | --- | --- | --- |
 | Tenancy | `organization` | The club is the tenant. Every table has `organization_id`. |
 | Tenancy (cont.) | `external_ref` | Where a row came from in another system (a TeamSnap team id), so imports can rerun without duplicates. |
-| Who | `person`, `contact_point`, `household`, `household_member`, `guardianship`, `person_group`, `group_member`, `role_type`, `role_assignment`, `external_org` | One person, many hats. Groups (programs, teams, levels, committees) are the unit everything else targets. A role is scoped to a group or the whole club. |
+| Change log | `audit_event` | Who changed what and when, with before and after. Written by Club › Roles (`lib/roles-admin.ts`); cleared by Reset the demo. |
+| Who | `person`, `contact_point`, `household`, `household_member`, `guardianship`, `person_group`, `group_member`, `role_type`, `role_permission`, `role_assignment`, `external_org` | One person, many roles. A role is a set of permissions (keys in `lib/permissions.ts`) that board admins edit on Club › Roles. Groups (programs, teams, levels, committees) are the unit everything else targets. A role is scoped to a group or the whole club. |
 | Where | `facility`, `space_type`, `space`, `sport`, `season` | Spaces are typed and splittable: a half rink's parent is the full rink. |
 | When | `allocation_plan`, `allocation`, `allocation_owner`, `scheduled_session`, `session_eligible_group`, `session_participant`, `ice_trade` | The plan holds recurring blocks; blocks produce dated sessions. A session can be tentative until enough hosts and sign-ups. |
 | Buy and hold | `offering`, `price`, `entitlement` | One catalog. Every right (membership, pass, punch card, registration, guest pass, contract) is an entitlement. |
@@ -58,7 +59,7 @@ Conventions:
 
 - **My Week**: Alex's sessions plus Sam's, in one query, with contract ice excluded.
 - **One bill**: the Rivera house account for December by person. It includes Sam's half of Mites, Sam's hot chocolate and the guest fee for Chris, whom Alex nominated.
-- **Hats**: all 7 of Alex's roles and their scopes.
+- **Roles**: all of Alex's roles and their scopes.
 
 ## Real data: the TeamSnap import
 

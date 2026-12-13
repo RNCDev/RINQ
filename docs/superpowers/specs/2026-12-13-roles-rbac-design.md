@@ -1,6 +1,6 @@
 # Roles and permissions (scoped RBAC): design
 
-Date: 2026-12-13. Status: approved in conversation; builder check done (answers folded in below).
+Date: 2026-12-13. Status: built (plan docs/superpowers/plans/2026-12-13-roles-rbac.md).
 
 ## Why
 

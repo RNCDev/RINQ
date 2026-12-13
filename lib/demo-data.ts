@@ -7,11 +7,15 @@
  *
  * Closing dates are stored as days from today (details.closesDays), so the demo never goes stale.
  *
+ * It also undoes role edits made on Club › Roles (see resetRoles) and clears the change log.
+ *
  * Run by `pnpm db:demo` (db/demo-commerce.ts) and by "Reset the demo" on the log-in page.
  * Only rinq_dev, or a database named in RINQ_DEMO_DB_OK, may be loaded.
  */
+import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
 import { listPersonas } from "./personas";
+import { ensureDefaultRoles } from "./roles-defaults";
 
 const DEMO = " (demo)";
 
@@ -121,11 +125,46 @@ export async function loadDemo() {
       await tx`insert into payment (organization_id, billing_account_id, amount_cents, method, status, received_at, processor_ref)
         values (${org.id}, ${acct.id}, ${membership.cents}, 'card', 'succeeded', now() - interval '38 days', 'demo-seed')`;
     }
+    await resetRoles(tx);
   });
+  for (const { id } of await sql<{ id: string }[]>`select id from organization`) await ensureDefaultRoles(id);
 
   const [c] = await sql<{ o: number; e: number; ch: number }[]>`
     select (select count(*)::int from offering where details->>'demo' = 'true') o,
       (select count(*)::int from entitlement where offering_id in (select id from offering where details->>'demo' = 'true')) e,
       (select count(*)::int from charge where channel = 'demo') ch`;
   return { offerings: c.o, registrations: c.e, charges: c.ch, personas: ids.length };
+}
+
+type Tx = postgres.TransactionSql<Record<string, never>>;
+
+/**
+ * Undo what board members changed on Club › Roles, using the change log (audit_event) itself:
+ * roles created or copied there are deleted with their assignments; assignments given there are
+ * deleted and ones ended there reopened; edited roles get back the name, description, category
+ * and permissions from their earliest "before"; retired roles come back. Then the log is cleared.
+ */
+async function resetRoles(tx: Tx) {
+  const made = (await tx<{ id: string }[]>`select distinct entity_id as id from audit_event where action in ('role.create', 'role.copy') and entity_id is not null`).map((r) => r.id);
+  await tx`delete from role_assignment where created_by_person_id is not null or role_type_id = any(${made}::uuid[])`;
+  await tx`update role_assignment set ends_on = null, ended_by_person_id = null where ended_by_person_id is not null`;
+  await tx`delete from role_permission where role_type_id = any(${made}::uuid[])`;
+  await tx`delete from role_type where id = any(${made}::uuid[])`;
+  // Earliest "before" per role for each kind of edit.
+  const firsts = await tx<{ id: string; action: string; before: { name?: string; description?: string | null; category?: string | null; permissions?: string[] } }[]>`
+    select distinct on (entity_id, action) entity_id as id, action, before from audit_event
+    where action in ('role.update', 'role.permissions') and entity_id is not null and before is not null
+    order by entity_id, action, at`;
+  for (const f of firsts) {
+    if (f.action === "role.update") {
+      await tx`update role_type set name = ${f.before.name ?? ""}, description = ${f.before.description ?? null}, tier = ${f.before.category ?? null} where id = ${f.id}`;
+    } else {
+      await tx`delete from role_permission where role_type_id = ${f.id}`;
+      for (const p of f.before.permissions ?? []) {
+        await tx`insert into role_permission (organization_id, role_type_id, permission) select organization_id, id, ${p} from role_type where id = ${f.id}`;
+      }
+    }
+  }
+  await tx`update role_type set retired_at = null where id in (select entity_id from audit_event where action = 'role.retire')`;
+  await tx`delete from audit_event`;
 }
