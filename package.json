@@ -19,7 +19,8 @@
     "start": "next start",
     "db:demo": "tsx db/demo-commerce.ts",
     "db:demo:check": "tsx db/demo-check.ts",
-    "db:rbac:check": "tsx db/rbac-check.ts"
+    "db:rbac:check": "tsx db/rbac-check.ts",
+    "db:messages:check": "tsx db/messages-check.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

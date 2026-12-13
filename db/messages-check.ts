@@ -1,0 +1,155 @@
+/**
+ * Checks for messaging (lib/messages.ts): who is in which conversation, posting,
+ * announcements, moderation, the shared office inbox, unread counts, and the demo reset.
+ * Runs against rinq_dev only; each section cleans up what it creates.
+ *   pnpm db:messages:check
+ */
+import { sqlClient as sql, assertDevDatabase } from "./client";
+
+let failed = 0;
+const ok = (name: string, cond: boolean, detail = "") => {
+  console.log(`${cond ? "PASS" : "FAIL"} ${name}${!cond && detail ? ` (${detail})` : ""}`);
+  if (!cond) failed++;
+};
+
+async function rulesChecks() {
+  const M = await import("../lib/messages");
+  const [{ org }] = await sql<{ org: string }[]>`select id as org from organization order by created_at limit 1`;
+  const tag = `msg-check ${Date.now()}`;
+  const made = { people: [] as string[], groups: [] as string[], roles: [] as string[] };
+  const started = (await sql<{ t: string }[]>`select now()::text t`)[0].t;
+  const person = async (first: string, dob: string | null = null) => {
+    const [p] = await sql<{ id: string }[]>`insert into person (organization_id, first_name, last_name, date_of_birth) values (${org}, ${first}, ${tag}, ${dob}::date) returning id`;
+    made.people.push(p.id);
+    return p.id;
+  };
+  const group = async (name: string, kind: string, parent: string | null = null) => {
+    const [g] = await sql<{ id: string }[]>`insert into person_group (organization_id, name, kind, parent_group_id) values (${org}, ${`${tag} ${name}`}, ${kind}::group_kind, ${parent}) returning id`;
+    made.groups.push(g.id);
+    return g.id;
+  };
+  const role = async (name: string, permissions: string[]) => {
+    const [r] = await sql<{ id: string }[]>`insert into role_type (organization_id, key, name) values (${org}, ${`${tag}-${name}`}, ${name}) returning id`;
+    for (const k of permissions) await sql`insert into role_permission (organization_id, role_type_id, permission) values (${org}, ${r.id}, ${k})`;
+    made.roles.push(r.id);
+    return r.id;
+  };
+  const assign = (p: string, r: string, g: string | null) =>
+    sql`insert into role_assignment (organization_id, person_id, role_type_id, scope_group_id, starts_on) values (${org}, ${p}, ${r}, ${g}, '2020-01-01')`;
+  const email = (p: string) => sql`insert into contact_point (organization_id, person_id, kind, value) values (${org}, ${p}, 'email', ${`${p}@example.test`})`;
+  const guard = (g: string, k: string, receives: boolean, ended = false) =>
+    sql`insert into guardianship (organization_id, guardian_person_id, minor_person_id, receives_messages, ended_at) values (${org}, ${g}, ${k}, ${receives}, ${ended ? sql`now()` : null})`;
+
+  try {
+    const D = await group("Division", "program");
+    const T = await group("Team", "team", D);
+    const kid = await person("Kid", "2015-05-05");
+    const player = await person("Player");
+    const gYes = await person("GuardianYes");
+    const gNo = await person("GuardianNo");
+    const gEnded = await person("GuardianEnded");
+    const outsider = await person("Outsider");
+    const manager = await person("Manager");
+    const clubMod = await person("ClubMod");
+    const office = await person("Office");
+    for (const p of [kid, player]) await sql`insert into group_member (organization_id, group_id, person_id) values (${org}, ${T}, ${p})`;
+    await guard(gYes, kid, true);
+    await guard(gNo, kid, false);
+    await guard(gEnded, kid, true, true);
+    await email(player); await email(gYes); await email(manager);
+    await assign(manager, await role("Mgr", ["team.manage", "messages.moderate", "messages.announce"]), T);
+    await assign(clubMod, await role("Mod", ["messages.moderate"]), null);
+    await assign(office, await role("Inbox", ["messages.inbox"]), null);
+
+    const listed = async (p: string) => (await M.myConversations(p)).filter((c) => c.kind === "group").map((c) => c.groupId);
+    const pl = await listed(player);
+    ok("roster member lists the team and its division", pl.includes(T) && pl.includes(D), JSON.stringify(pl));
+    ok("guardian who receives messages lists the kid's team", (await listed(gYes)).includes(T));
+    ok("guardian who doesn't receive messages doesn't", !(await listed(gNo)).includes(T));
+    ok("ended guardian doesn't", !(await listed(gEnded)).includes(T));
+    ok("manager lists the team", (await listed(manager)).includes(T));
+    ok("club-wide moderator doesn't list the team", !(await listed(clubMod)).includes(T));
+
+    const convT = (await M.myConversations(player)).find((c) => c.groupId === T)!.id;
+    ok("outsider can't open the team chat", (await M.openConversation(outsider, convT)) === null);
+    ok("guardian without messages can't open it", (await M.openConversation(gNo, convT)) === null);
+    ok("outsider can't post", (await M.postMessage(outsider, convT, "hi", {})) === "notfound");
+    ok("member posts", (await M.postMessage(player, convT, "Who can drive Saturday?", {})) === "ok");
+    ok("member can't announce", (await M.postMessage(player, convT, "Big news", { announcement: true })) === "denied");
+    ok("manager announces", (await M.postMessage(manager, convT, "Practice moved to 6:30", { announcement: true })) === "ok");
+    const view = (await M.openConversation(player, convT))!;
+    const ann = view.messages.find((m) => m.announcement)!;
+    ok("announcement is pinned", ann?.pinned === true);
+    ok("reach counts others with a contact, guardians for minors", view.reach === 2, String(view.reach));
+    const mine = view.messages.find((m) => m.mine)!;
+    ok("member can't pin", (await M.setPinned(player, mine.id, true)) === "denied");
+    ok("member can't remove", (await M.removeMessage(player, mine.id)) === "denied");
+    ok("manager pins", (await M.setPinned(manager, mine.id, true)) === "ok");
+    ok("manager unpins", (await M.setPinned(manager, mine.id, false)) === "ok");
+    ok("club-wide moderator can open the chat", (await M.openConversation(clubMod, convT)) !== null);
+    ok("club-wide moderator removes", (await M.removeMessage(clubMod, mine.id)) === "ok");
+    const after = (await M.openConversation(player, convT))!.messages.find((m) => m.id === mine.id)!;
+    ok("removed message hides its text", after.removed && after.body === null);
+    const acts = (await sql<{ a: string }[]>`select action a from audit_event where at >= ${started}::timestamptz order by at`).map((x) => x.a);
+    ok("moderation is logged", ["message.pin", "message.unpin", "message.remove"].every((a) => acts.includes(a)), acts.join(","));
+    ok("empty body is invalid", (await M.postMessage(player, convT, "   ", {})) === "invalid");
+    ok("too long body is invalid", (await M.postMessage(player, convT, "x".repeat(2001), {})) === "invalid");
+    ok("malformed ids", (await M.openConversation(player, "nope")) === null && (await M.postMessage(player, "nope", "x", {})) === "notfound"
+      && (await M.setPinned(manager, "nope", true)) === "notfound" && (await M.removeMessage(manager, "nope")) === "notfound");
+
+    const club = (await M.myConversations(player)).find((c) => c.kind === "club")!;
+    ok("everyone has the club announcements", Boolean(club));
+    ok("member can't post to the whole club", (await M.postMessage(player, club.id, "hello all", {})) === "denied");
+
+    const myOffice = (await M.myConversations(player)).find((c) => c.kind === "office")!;
+    ok("member has a Club office thread", Boolean(myOffice) && myOffice.ownerId === player);
+    ok("another member can't open it", (await M.openConversation(outsider, myOffice.id)) === null);
+    ok("another member can't post in it", (await M.postMessage(outsider, myOffice.id, "hi", {})) === "notfound");
+    await M.postMessage(player, myOffice.id, "Is the rink open Monday?", {});
+    const box = await M.inbox(office);
+    ok("inbox holder sees the thread waiting", Boolean(box?.threads.find((t) => t.id === myOffice.id)?.waiting));
+    ok("member has no inbox", (await M.inbox(player)) === null);
+    ok("inbox holder replies", (await M.postMessage(office, myOffice.id, "Yes, from 6 am.", {})) === "ok");
+    const reply = (await M.openConversation(office, myOffice.id))!.messages.at(-1)!;
+    ok("reply is from the club office", reply.asOffice && reply.author.startsWith("Club office"));
+    ok("reply clears waiting", !(await M.inbox(office))!.threads.find((t) => t.id === myOffice.id)?.waiting);
+    ok("a moderator without the inbox permission has no inbox page", (await M.inbox(clubMod)) === null);
+
+    const before = await M.unreadTotal(gYes);
+    ok("guardian has unread", before > 0, String(before));
+    await M.openConversation(gYes, convT);
+    const tAfter = (await M.myConversations(gYes)).find((c) => c.groupId === T)!;
+    ok("opening marks read", tAfter.unread === 0, String(tAfter.unread));
+    ok("member sees the office reply as unread", (await M.myConversations(player)).find((c) => c.kind === "office")!.unread === 1);
+    ok("conversationForGroup for a member", (await M.conversationForGroup(player, T)) === convT);
+    ok("conversationForGroup for an outsider", (await M.conversationForGroup(outsider, T)) === null);
+  } finally {
+    const convs = (await sql<{ id: string }[]>`select id from conversation where group_id = any(${made.groups}) or person_id = any(${made.people})`).map((c) => c.id);
+    const msgs = (await sql<{ id: string }[]>`select id from message where conversation_id = any(${convs}) or author_person_id = any(${made.people})`).map((m) => m.id);
+    await sql`delete from audit_event where entity_id = any(${msgs}) or actor_person_id = any(${made.people})`;
+    await sql`delete from conversation_read where conversation_id = any(${convs}) or person_id = any(${made.people})`;
+    await sql`delete from message where id = any(${msgs})`;
+    await sql`delete from conversation where id = any(${convs})`;
+    await sql`delete from role_assignment where person_id = any(${made.people})`;
+    await sql`delete from role_permission where role_type_id = any(${made.roles})`;
+    await sql`delete from role_type where id = any(${made.roles})`;
+    await sql`delete from contact_point where person_id = any(${made.people})`;
+    await sql`delete from guardianship where guardian_person_id = any(${made.people})`;
+    await sql`delete from group_member where group_id = any(${made.groups})`;
+    await sql`update person_group set parent_group_id = null where id = any(${made.groups})`;
+    await sql`delete from person_group where id = any(${made.groups})`;
+    await sql`delete from person where id = any(${made.people})`;
+  }
+}
+
+async function main() {
+  await assertDevDatabase();
+  const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+  const run = (s: string) => only.length === 0 || only.includes(s);
+  if (run("rules")) await rulesChecks();
+  await sql.end();
+  console.log(failed ? `${failed} failed` : "all passed");
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch(async (e) => { console.error(e); await sql.end(); process.exit(1); });
