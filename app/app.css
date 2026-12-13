@@ -210,3 +210,5 @@ a { color: var(--link); }
 .program__go .rq-btn { flex: none; }
 .amount--credit { color: var(--ok-ink); }
 .club__search { align-items: flex-end; } .club__search .rq-btn { flex: none; }
+tr.is-past td { opacity: 0.5; }
+.persona__try { color: var(--ok-ink); font-weight: 600; }

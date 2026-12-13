@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { seesClub, tryThis } from "@/lib/nav";
 import { listPersonas } from "@/lib/personas";
+import { hats, kids, managedTeams } from "@/lib/queries";
 import { currentPerson, devLoginEnabled } from "@/lib/session";
 import { logInAs } from "../actions";
 import { AppBar } from "../AppBar";
@@ -20,6 +22,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     );
   }
   const [{ personas, source }, me] = await Promise.all([listPersonas(), currentPerson()]);
+  // One "try this" line per persona, from their roles, for board members exploring alone.
+  const hints = new Map(await Promise.all(personas.filter((p) => p.personId).map(async (p) => {
+    const [h, k, m] = await Promise.all([hats(p.personId!), kids(p.personId!), managedTeams(p.personId!)]);
+    return [p.personId!, tryThis({ staff: seesClub(h), hasKids: k.length > 0, manages: m.length > 0 }).title] as const;
+  })));
 
   return (
     <>
@@ -45,6 +52,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                   </span>
                 </span>
                 <span className="muted">{p.personId ? p.blurb : "Not in this database. Load the matching data first."}</span>
+                {p.personId && hints.get(p.personId) && <span className="small persona__try">{`Try: ${hints.get(p.personId)}`}</span>}
               </button>
             </form>
           ))}

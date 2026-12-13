@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { clock, colorOf, mondayOf, nowLocal, relativeDay, shortTitle } from "@/lib/cal";
-import { accounts, clubStats, divisions, hats, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
-import { mySessions, scheduledTeams } from "@/lib/schedule";
+import { addDays, clock, colorOf, monthDay, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, timeSpan } from "@/lib/cal";
+import { catalog } from "@/lib/commerce";
+import { seesClub as isStaff, tryThis } from "@/lib/nav";
+import { accounts, clubStats, hats, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
+import { mySessions, scheduledTeams, teamWeek } from "@/lib/schedule";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { toggleSignup } from "../schedule/actions";
@@ -25,10 +27,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const teamLink = (id: string, name: string) => hasIce.has(id)
     ? <Link href={`/schedule?view=team&team=${id}`}>{name}</Link>
     : <span>{name} <span className="small muted">· no ice this season</span></span>;
-  const seesClub = myHats.some((h) => h.tier === "governance" || h.tier === "staff");
-  const [stats, divs, noGuardian] = seesClub
-    ? await Promise.all([clubStats(me.organizationId), divisions(me.organizationId), minorsWithoutGuardian(me.organizationId)])
-    : [null, [], 0];
+  const seesClub = isStaff(myHats);
+  const [stats, noGuardian, rinkWeek, programs] = await Promise.all([
+    seesClub ? clubStats(me.organizationId) : null,
+    seesClub ? minorsWithoutGuardian(me.organizationId) : 0,
+    seesClub ? teamWeek(me.organizationId, mondayOf(today), null) : [],
+    family.length ? catalog(me.organizationId, me.id) : [],
+  ]);
+  const rinkToday = rinkWeek.filter((s) => s.day === today && s.status !== "cancelled");
+  const balance = accts.reduce((n, a) => n + a.balanceCents, 0);
+  // A program closing within a week that nobody in the household is in yet.
+  const closing = programs.find((p) => p.kind === "program_registration" && p.closes && p.closes >= today && p.closes <= addDays(today, 7)
+    && !p.registered.length && (p.capacity === null || p.taken < p.capacity));
+  const hint = tryThis({ staff: seesClub, hasKids: family.length > 0, manages: managed.length > 0 });
 
   const first = me.preferredName ?? me.firstName;
   const kidName = new Map(family.map((k) => [k.id, k.firstName]));
@@ -64,8 +75,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
             : <Link className="rq-btn" href="/schedule">See your week</Link>}
         </PageHead>
 
-        {(isNew || next || atRisk || noGuardian > 0) && (
-          <div className="insights">
+        <div className="insights">
+            <Insight tone="info" icon="spark" eyebrow="Try this" title={hint.title} text={hint.text}
+              action={<Link className="rq-btn rq-btn--primary" href={hint.href}>{hint.cta}</Link>} />
+            {balance > 0 && (
+              <Insight tone="warn" icon="alert" eyebrow="House account" title={`Balance due: ${usd(balance)}`}
+                text="Snack bar, pro shop and program fees since your last payment."
+                action={<Link className="rq-btn" href="/account">See account</Link>} />
+            )}
+            {closing && (
+              <Insight tone="warn" icon="clock" eyebrow={`Registration closes ${monthDay(closing.closes!)}`} title={`${closing.name} is closing soon`}
+                text={`${closing.capacity === null ? "Open" : `${closing.capacity - closing.taken} ${closing.capacity - closing.taken === 1 ? "spot" : "spots"} left`} · ${usd(closing.priceCents)}`}
+                action={<Link className="rq-btn" href="/register">Register</Link>} />
+            )}
             {isNew && (
               <Insight tone="info" icon="spark" eyebrow="Welcome to RINQ" title="Your account is set up"
                 text="When a coach or the front desk adds you or your kids to a roster, your ice shows up here and on your schedule." />
@@ -92,10 +114,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
             {noGuardian > 0 && (
               <Insight tone="warn" icon="shield" eyebrow="Rosters"
                 title={`${noGuardian} ${noGuardian === 1 ? "minor has" : "minors have"} no guardian on file`}
-                text="Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out." />
+                text="Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out."
+                action={<Link className="rq-btn" href="/club">Open Club</Link>} />
             )}
-          </div>
-        )}
+        </div>
 
         <div className="split">
           <div className="section" style={{ gap: "var(--space-6)" }}>
@@ -107,17 +129,34 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
                     <div key={k} className="rq-card"><span className="rq-label">{k}</span><span className="stat">{v.toLocaleString("en-US")}</span></div>
                   ))}
                 </div>
-                <div className="rq-table-wrap">
-                  <table className="rq-table">
-                    <thead><tr><th>Division / program</th><th className="rq-num">Teams &amp; programs</th><th className="rq-num">Roster spots</th></tr></thead>
-                    <tbody>{divs.map((d) => (
-                      <tr key={d.name}>
-                        <td><span className="row"><span className={`rq-avatar rq-avatar--sm rq-avatar--${colorOf(d.name)}`} aria-hidden="true">{d.name[0]}</span>{d.name}</span></td>
-                        <td className="rq-num">{d.teams}</td><td className="rq-num">{d.players}</td>
-                      </tr>
-                    ))}</tbody>
-                  </table>
+                <Link className="small" href="/club">Divisions, people search and more on Club →</Link>
+              </section>
+            )}
+
+            {seesClub && (
+              <section className="section" aria-labelledby="rink">
+                <div className="section__head">
+                  <h2 id="rink" className="section__title">Today on the rink</h2>
+                  <Link className="small" href="/schedule?view=rink">Whole rink →</Link>
                 </div>
+                {rinkToday.length === 0 ? <div className="rq-card"><span className="empty">No ice booked today.</span></div> : (
+                  <div className="rq-table-wrap">
+                    <table className="rq-table">
+                      <thead><tr><th>Time</th><th>What</th><th>Where</th><th className="rq-num">Status</th></tr></thead>
+                      <tbody>{rinkToday.map((s) => {
+                        const part = sheetPart(s.space);
+                        return (
+                          <tr key={s.id} className={s.past ? "is-past" : undefined}>
+                            <td className="rq-reading">{timeSpan(s.startMin, s.endMin)}</td>
+                            <td>{shortTitle(s.title)}</td>
+                            <td>{part === "full" ? "Full sheet" : `${part === "east" ? "East" : "West"} half`}</td>
+                            <td className="rq-num">{s.status === "tentative" ? <span className="rq-badge rq-badge--warn">Tentative</span> : s.past ? <span className="muted">Done</span> : <span className="rq-badge rq-badge--ok">On</span>}</td>
+                          </tr>
+                        );
+                      })}</tbody>
+                    </table>
+                  </div>
+                )}
               </section>
             )}
 
@@ -158,24 +197,26 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
               </section>
             )}
 
+            {!(seesClub && teams.length === 0) && (
             <section className="section" aria-labelledby="play">
-              <div className="section__head"><h2 id="play" className="section__title">Where you play</h2></div>
-              {teams.length === 0 ? <div className="rq-card"><span className="empty">You&apos;re not on a roster yet.</span></div> : (
-                <div className="rq-table-wrap">
-                  <table className="rq-table">
-                    <thead><tr><th>Team</th><th>#</th><th>Pos</th><th className="rq-num">Roster</th></tr></thead>
-                    <tbody>
-                      {teams.map((t) => (
-                        <tr key={t.teamId}>
-                          <td>{teamLink(t.teamId, t.team)}{t.parent && <span className="rq-table__sub">{t.parent}</span>}</td>
-                          <td className="rq-reading">{t.jersey ?? "—"}</td><td>{t.position ?? "—"}</td><td className="rq-num">{t.rosterSize}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
+                <div className="section__head"><h2 id="play" className="section__title">Where you play</h2></div>
+                {teams.length === 0 ? <div className="rq-card"><span className="empty">You&apos;re not on a roster yet.</span></div> : (
+                  <div className="rq-table-wrap">
+                    <table className="rq-table">
+                      <thead><tr><th>Team</th><th>#</th><th>Pos</th><th className="rq-num">Roster</th></tr></thead>
+                      <tbody>
+                        {teams.map((t) => (
+                          <tr key={t.teamId}>
+                            <td>{teamLink(t.teamId, t.team)}{t.parent && <span className="rq-table__sub">{t.parent}</span>}</td>
+                            <td className="rq-reading">{t.jersey ?? "—"}</td><td>{t.position ?? "—"}</td><td className="rq-num">{t.rosterSize}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
           </div>
 
           <aside className="section" style={{ gap: "var(--space-4)" }} aria-label="Account and roles">
