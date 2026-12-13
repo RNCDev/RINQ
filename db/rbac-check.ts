@@ -202,6 +202,98 @@ async function tabsChecks() {
   ok("no tier-name or role-key access checks left", hits === "", hits.trim());
 }
 
+/** lib/roles-admin.ts: permission re-check, guardrails, and one audit row per change. Restores what it touches. */
+async function adminChecks() {
+  const A = await import("../lib/roles-admin");
+  const { can } = await import("../lib/rbac");
+  const [{ org }] = await sql<{ org: string }[]>`select id as org from organization order by created_at limit 1`;
+  const [admin] = await sql<{ id: string }[]>`
+    select ra.person_id as id from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+    where rt.key = 'club_admin' and rt.organization_id = ${org} and ra.starts_on <= current_date and (ra.ends_on is null or ra.ends_on >= current_date)
+    order by ra.person_id limit 1`;
+  const [clubAdmin] = await sql<{ id: string }[]>`select id from role_type where organization_id = ${org} and key = 'club_admin'`;
+  const tag = `Check ${Date.now()}`;
+  const [stranger] = await sql<{ id: string }[]>`insert into person (organization_id, first_name, last_name) values (${org}, 'Check', ${tag}) returning id`;
+  const started = (await sql<{ t: string }[]>`select now()::text t`)[0].t;
+  const madeRoles: string[] = [];
+  const ended: string[] = [];
+  const events = async () => (await sql<{ action: string }[]>`select action from audit_event where at >= ${started}::timestamptz order by at, action`).map((e) => e.action);
+  try {
+    ok("non-admin can't create a role", (await A.createRole(stranger.id, { name: `${tag} denied`, permissions: [] })) === "denied");
+    const [none] = await sql<{ n: number }[]>`select count(*)::int n from role_type where name = ${`${tag} denied`}`;
+    ok("denied create writes nothing", none.n === 0 && (await events()).length === 0);
+
+    const made = await A.createRole(admin.id, { name: `${tag} Snack bar lead`, description: "Runs the snack bar", category: "staff", permissions: ["club.view", "no.such"] });
+    ok("admin creates a role", typeof made === "object", String(made));
+    if (typeof made !== "object") return;
+    madeRoles.push(made.id);
+    const permsOf = async (id: string) => (await sql<{ p: string }[]>`select permission p from role_permission where role_type_id = ${id} order by 1`).map((r) => r.p).join(",");
+    ok("unknown permission keys are dropped", (await permsOf(made.id)) === "club.view", await permsOf(made.id));
+    ok("create writes one audit row", JSON.stringify(await events()) === JSON.stringify(["role.create"]), JSON.stringify(await events()));
+    ok("same name is a duplicate", (await A.createRole(admin.id, { name: `${tag} snack bar LEAD`, permissions: [] })) === "duplicate");
+    ok("blank name is invalid", (await A.createRole(admin.id, { name: "   ", permissions: [] })) === "invalid");
+
+    ok("rename a role", (await A.updateRole(admin.id, made.id, { name: `${tag} Snack bar boss`, description: "", category: "staff" })) === "ok");
+    const [upd] = await sql<{ before: { name: string }; after: { name: string } }[]>`select before, after from audit_event where action = 'role.update' and entity_id = ${made.id}`;
+    ok("update logs before and after", upd?.before?.name === `${tag} Snack bar lead` && upd?.after?.name === `${tag} Snack bar boss`, JSON.stringify(upd));
+    ok("set permissions", (await A.setRolePermissions(admin.id, made.id, ["club.view", "people.search"])) === "ok" && (await permsOf(made.id)) === "club.view,people.search");
+
+    ok("Club admin keeps roles.manage", (await A.setRolePermissions(admin.id, clubAdmin.id, ["club.view"])) === "system");
+    ok("Club admin can't be retired", (await A.retireRole(admin.id, clubAdmin.id)) === "system");
+
+    const assigned = await A.assignRole(admin.id, { roleId: made.id, personId: stranger.id, groupId: null });
+    ok("assign a role", assigned === "ok", String(assigned));
+    ok("assignment grants the permission", await can(stranger.id, "club.view"));
+    ok("same assignment twice is a duplicate", (await A.assignRole(admin.id, { roleId: made.id, personId: stranger.id, groupId: null })) === "duplicate");
+    const [asg] = await sql<{ id: string; by: string }[]>`select id, created_by_person_id as by from role_assignment where person_id = ${stranger.id}`;
+    ok("assignment records who made it", asg.by === admin.id);
+    ok("end the assignment", (await A.endAssignment(admin.id, asg.id)) === "ok");
+    ok("ended assignment grants nothing", !(await can(stranger.id, "club.view")));
+    ok("ending twice is invalid", (await A.endAssignment(admin.id, asg.id)) === "invalid");
+
+    const copy = await A.copyRole(admin.id, made.id);
+    ok("copy a role", typeof copy === "object");
+    if (typeof copy === "object") {
+      madeRoles.push(copy.id);
+      ok("copy keeps permissions", (await permsOf(copy.id)) === "club.view,people.search");
+    }
+    ok("retire a role", (await A.retireRole(admin.id, made.id)) === "ok");
+    ok("retired role can't be assigned", (await A.assignRole(admin.id, { roleId: made.id, personId: stranger.id, groupId: null })) === "invalid");
+
+    ok("malformed id is not found", (await A.updateRole(admin.id, "not-a-uuid", { name: "x" })) === "notfound" && (await A.endAssignment(admin.id, "not-a-uuid")) === "notfound");
+    ok("unknown id is not found", (await A.retireRole(admin.id, "00000000-0000-0000-0000-000000000000")) === "notfound");
+    ok("bad start date is invalid", (await A.assignRole(admin.id, { roleId: clubAdmin.id, personId: stranger.id, groupId: null, startsOn: "2026-02-31" })) === "invalid");
+
+    // The last Club admin can't be ended: end everyone else's first.
+    const admins = await sql<{ id: string; person: string }[]>`
+      select ra.id, ra.person_id as person from role_assignment ra where ra.role_type_id = ${clubAdmin.id}
+        and ra.starts_on <= current_date and (ra.ends_on is null or ra.ends_on >= current_date)`;
+    for (const x of admins.filter((x) => x.person !== admin.id)) {
+      if ((await A.endAssignment(admin.id, x.id)) === "ok") ended.push(x.id);
+    }
+    const mine = admins.filter((x) => x.person === admin.id);
+    for (const x of mine.slice(1)) if ((await A.endAssignment(admin.id, x.id)) === "ok") ended.push(x.id);
+    ok("the last Club admin can't be ended", (await A.endAssignment(admin.id, mine[0].id)) === "lastadmin");
+
+    const acts = await events();
+    ok("every change logged", ["role.create", "role.update", "role.permissions", "assignment.create", "assignment.end", "role.copy", "role.retire"].every((a) => acts.includes(a)), JSON.stringify(acts));
+
+    const log = await A.changeLog(org, 50);
+    ok("change log reads back with sentences", log.length >= acts.length && log.every((e) => e.text.length > 0), String(log.length));
+    const detail = await A.roleDetail(org, made.id);
+    ok("role detail lists its holder", detail !== null && detail.holders.some((h) => h.personId === stranger.id && !h.active));
+    const list = await A.roleList(org);
+    ok("role list has Club admin first in governance", list.some((r) => r.key === "club_admin" && r.isSystem));
+  } finally {
+    if (ended.length) await sql`update role_assignment set ends_on = null, ended_by_person_id = null where id = any(${ended})`;
+    await sql`delete from audit_event where at >= ${started}::timestamptz`;
+    await sql`delete from role_assignment where person_id = ${stranger.id} or role_type_id = any(${madeRoles})`;
+    await sql`delete from role_permission where role_type_id = any(${madeRoles})`;
+    await sql`delete from role_type where id = any(${madeRoles})`;
+    await sql`delete from person where id = ${stranger.id}`;
+  }
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -209,6 +301,7 @@ async function main() {
   if (run("schema")) await schemaChecks();
   if (run("can")) await canChecks();
   if (run("tabs")) await tabsChecks();
+  if (run("admin")) await adminChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);
