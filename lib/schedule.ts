@@ -1,5 +1,6 @@
 /** Read models for the schedule page: My week and By team. Times are in the club's time zone. */
 import { sqlClient as sql } from "@/db/client";
+import { groupsHeldOn } from "./rbac";
 
 export type CalSession = {
   id: string;
@@ -50,6 +51,8 @@ export const myWeek = (personId: string, orgId: string, monday: string) => mySes
 
 /** Sessions for you, your kids (by guardianship) and the teams you run, over a span of local days. */
 export async function mySessions(personId: string, orgId: string, from: string, days: number) {
+  // Teams you run: held on a team or division, never club-wide (that would mark every session).
+  const run = await groupsHeldOn(personId, "team.manage");
   return sql<CalSession[]>`
     with why as (
       select gm.group_id, 'you' as why, 0 as ord from group_member gm where gm.person_id = ${personId}
@@ -59,9 +62,7 @@ export async function mySessions(personId: string, orgId: string, from: string, 
         join group_member gm on gm.person_id = k.id
         where g.guardian_person_id = ${personId} and g.ended_at is null
       union all
-      select ra.scope_group_id, 'manage', 2 from role_assignment ra join role_type rt on rt.id = ra.role_type_id
-        where ra.person_id = ${personId} and rt.key in ('team_manager', 'team_owner', 'program_head', 'coach')
-          and ra.scope_group_id is not null and (ra.ends_on is null or ra.ends_on >= current_date)
+      select unnest(${run}::uuid[]), 'manage', 2
     )
     select ${columns},
       array(select w.why from why w join session_eligible_group e on e.group_id = w.group_id

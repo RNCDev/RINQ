@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { colorOf } from "@/lib/cal";
-import { seesClub } from "@/lib/nav";
-import { accountsOwing, clubStats, divisions, hats, minorsWithoutGuardian, organizationName, searchPeople } from "@/lib/queries";
+import { can } from "@/lib/rbac";
+import { accountsOwing, clubStats, divisions, minorsWithoutGuardian, organizationName, searchPeople } from "@/lib/queries";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { Insight, PageHead, usd } from "../ui";
@@ -11,11 +11,15 @@ export const dynamic = "force-dynamic";
 
 export default async function ClubPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const me = await requirePerson();
-  if (!seesClub(await hats(me.id))) redirect("/home");
-  const q = ((await searchParams).q ?? "").slice(0, 60);
+  if (!(await can(me.id, "club.view"))) redirect("/home");
+  const [search, seeAccounts, manageRoles, seeLog] = await Promise.all([
+    can(me.id, "people.search"), can(me.id, "accounts.view"), can(me.id, "roles.manage"), can(me.id, "audit.view"),
+  ]);
+  const q = search ? ((await searchParams).q ?? "").slice(0, 60) : "";
   const org = me.organizationId;
   const [name, stats, divs, noGuardian, owing, hits] = await Promise.all([
-    organizationName(org), clubStats(org), divisions(org), minorsWithoutGuardian(org), accountsOwing(org), q.trim() ? searchPeople(org, q) : Promise.resolve([]),
+    organizationName(org), clubStats(org), divisions(org), minorsWithoutGuardian(org),
+    seeAccounts ? accountsOwing(org) : null, q.trim() ? searchPeople(org, q) : Promise.resolve([]),
   ]);
 
   return (
@@ -23,6 +27,8 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
       <AppBar who={me} current="club" />
       <main className="page">
         <PageHead eyebrow={`${name} · Club`} title="The club" sub="Everyone, every team, and the gaps to close. Staff and board only.">
+          {manageRoles && <Link className="rq-btn" href="/club/roles">Roles</Link>}
+          {seeLog && <Link className="rq-btn" href="/club/changes">Change log</Link>}
           <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
         </PageHead>
 
@@ -31,8 +37,10 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
             <Insight tone="warn" icon="shield" eyebrow="Rosters" title={`${noGuardian} ${noGuardian === 1 ? "minor has" : "minors have"} no guardian on file`}
               text="Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out." />
           )}
-          <Insight tone="info" icon="users" eyebrow="House accounts" title={`${owing.n} ${owing.n === 1 ? "account owes" : "accounts owe"} ${usd(owing.cents)}`}
-            text="Balances on house accounts right now. Demo history only." />
+          {owing && (
+            <Insight tone="info" icon="users" eyebrow="House accounts" title={`${owing.n} ${owing.n === 1 ? "account owes" : "accounts owe"} ${usd(owing.cents)}`}
+              text="Balances on house accounts right now. Demo history only." />
+          )}
         </div>
 
         <section className="section" aria-labelledby="people">
@@ -42,13 +50,13 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
               <div key={k} className="rq-card"><span className="rq-label">{k}</span><span className="stat">{v.toLocaleString("en-US")}</span></div>
             ))}
           </div>
-          <form className="row club__search" role="search">
+          {search && <form className="row club__search" role="search">
             <label className="rq-field grow">
               <span className="rq-field__label">Find someone</span>
               <input className="rq-input" name="q" defaultValue={q} placeholder="First or last name" />
             </label>
             <button className="rq-btn rq-btn--primary" type="submit">Search</button>
-          </form>
+          </form>}
           {q.trim() && (hits.length === 0 ? <div className="rq-card"><span className="empty">{`Nobody matches “${q}”.`}</span></div> : (
             <div className="rq-table-wrap">
               <table className="rq-table">

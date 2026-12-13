@@ -182,12 +182,33 @@ async function canChecks() {
   }
 }
 
+/** Every persona sees what they saw before roles existed (snapshot from db/rbac-snapshot.ts), and no tier-name checks remain. */
+async function tabsChecks() {
+  const { execFileSync } = await import("node:child_process");
+  const { readFileSync, writeFileSync } = await import("node:fs");
+  const file = process.env.RINQ_TABS_SNAPSHOT;
+  if (file) {
+    const before = readFileSync(file, "utf8");
+    const now = `${file}.now`;
+    execFileSync("npx", ["tsx", "db/rbac-snapshot.ts"], { env: { ...process.env, RINQ_TABS_SNAPSHOT: now }, stdio: "pipe" });
+    const after = readFileSync(now, "utf8");
+    ok("every persona sees the same tabs, teams and calendar", before === after, "diff the snapshot files");
+    writeFileSync(now, "");
+  } else console.log("SKIP tab snapshot (set RINQ_TABS_SNAPSHOT)");
+  let hits = "";
+  try {
+    hits = execFileSync("grep", ["-rnE", "tier === |seesClub|'team_manager', 'team_owner'|hats\\(", "app", "lib"], { encoding: "utf8" });
+  } catch { /* grep exits 1 when nothing matches */ }
+  ok("no tier-name or role-key access checks left", hits === "", hits.trim());
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("schema")) await schemaChecks();
   if (run("can")) await canChecks();
+  if (run("tabs")) await tabsChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

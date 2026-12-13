@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { seesClub, tryThis } from "@/lib/nav";
+import { tryThis } from "@/lib/nav";
+import { can } from "@/lib/rbac";
 import { listPersonas } from "@/lib/personas";
-import { hats, kids, managedTeams } from "@/lib/queries";
+import { kids, managedTeams } from "@/lib/queries";
 import { currentPerson, devLoginEnabled } from "@/lib/session";
 import { demoReloadAllowed } from "@/lib/demo-data";
 import { logInAs, resetDemo } from "../actions";
@@ -25,8 +26,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const [{ personas, source }, me, canReset] = await Promise.all([listPersonas(), currentPerson(), demoReloadAllowed()]);
   // One "try this" line per persona, from their roles, for board members exploring alone.
   const hints = new Map(await Promise.all(personas.filter((p) => p.personId).map(async (p) => {
-    const [h, k, m] = await Promise.all([hats(p.personId!), kids(p.personId!), managedTeams(p.personId!)]);
-    return [p.personId!, tryThis({ staff: seesClub(h), hasKids: k.length > 0, manages: m.length > 0 }).title] as const;
+    const [admin, staff, k, m] = await Promise.all([can(p.personId!, "roles.manage"), can(p.personId!, "club.view"), kids(p.personId!), managedTeams(p.personId!)]);
+    return [p.personId!, tryThis({ admin, staff, hasKids: k.length > 0, manages: m.length > 0 }).title] as const;
   })));
 
   return (

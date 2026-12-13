@@ -1,14 +1,16 @@
 /** Read models for the signed-in person's home page. */
 import { sqlClient as sql } from "@/db/client";
+import { groupsWhere } from "./rbac";
 
-export type Hat = { role: string; tier: string | null; scope: string | null; scopeId: string | null };
-export async function hats(personId: string) {
-  return sql<Hat[]>`
-    select rt.name as role, rt.tier, g.name as scope, g.id as "scopeId"
+/** A role the person holds now. `category` only sorts and colors it; permissions decide access. */
+export type MyRole = { role: string; category: string | null; scope: string | null; scopeId: string | null };
+export async function myRoles(personId: string) {
+  return sql<MyRole[]>`
+    select rt.name as role, rt.tier as category, g.name as scope, g.id as "scopeId"
     from role_assignment ra
-    join role_type rt on rt.id = ra.role_type_id
+    join role_type rt on rt.id = ra.role_type_id and rt.retired_at is null
     left join person_group g on g.id = ra.scope_group_id
-    where ra.person_id = ${personId} and (ra.ends_on is null or ra.ends_on >= current_date)
+    where ra.person_id = ${personId} and ra.starts_on <= current_date and (ra.ends_on is null or ra.ends_on >= current_date)
     order by case rt.tier when 'governance' then 0 when 'staff' then 1 when 'volunteer' then 2 else 3 end, rt.name, g.name`;
 }
 
@@ -54,21 +56,33 @@ export async function accounts(personId: string) {
 }
 
 export type ManagedTeam = { team: string; teamId: string; roles: string; players: number; minors: number; withGuardian: number };
+/** Teams the person may run (team.manage), including the teams under a division they run. */
 export async function managedTeams(personId: string) {
+  const where = await groupsWhere(personId, "team.manage");
+  if (where !== "club" && where.length === 0) return [];
+  const ids = where === "club" ? null : where;
   return sql<ManagedTeam[]>`
-    select t.name as team, t.id as "teamId", string_agg(distinct rt.name, ', ') as roles,
+    with recursive up(team_id, group_id) as (
+      select t.id, t.id from person_group t
+      where t.kind in ('team', 'program', 'level') and t.organization_id = (select organization_id from person where id = ${personId})
+        and (${ids}::uuid[] is null or t.id = any(${ids}::uuid[]))
+      union
+      select up.team_id, g.parent_group_id from up join person_group g on g.id = up.group_id where g.parent_group_id is not null
+    )
+    select t.name as team, t.id as "teamId",
+      (select string_agg(distinct rt.name, ', ') from role_assignment ra
+        join role_type rt on rt.id = ra.role_type_id and rt.retired_at is null
+        join role_permission rp on rp.role_type_id = rt.id and rp.permission = 'team.manage'
+        where ra.person_id = ${personId} and ra.starts_on <= current_date and (ra.ends_on is null or ra.ends_on >= current_date)
+          and (ra.scope_group_id is null or ra.scope_group_id in (select group_id from up where up.team_id = t.id))) as roles,
       (select count(*)::int from group_member gm where gm.group_id = t.id) as players,
       (select count(*)::int from group_member gm join person p on p.id = gm.person_id
         where gm.group_id = t.id and (p.date_of_birth > current_date - interval '18 years'
           or exists (select 1 from guardianship g where g.minor_person_id = p.id))) as minors,
       (select count(distinct gm.person_id)::int from group_member gm join guardianship g on g.minor_person_id = gm.person_id
         where gm.group_id = t.id) as "withGuardian"
-    from role_assignment ra
-    join role_type rt on rt.id = ra.role_type_id
-    join person_group t on t.id = ra.scope_group_id
-    where ra.person_id = ${personId} and rt.key in ('team_manager', 'team_owner', 'program_head')
-      and (ra.ends_on is null or ra.ends_on >= current_date)
-    group by t.id, t.name
+    from person_group t
+    where t.id in (select team_id from up)
     order by t.name`;
 }
 

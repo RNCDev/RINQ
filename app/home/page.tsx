@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { addDays, clock, colorOf, monthDay, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, timeSpan } from "@/lib/cal";
 import { catalog } from "@/lib/commerce";
-import { seesClub as isStaff, tryThis } from "@/lib/nav";
-import { accounts, clubStats, hats, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
+import { tryThis } from "@/lib/nav";
+import { can } from "@/lib/rbac";
+import { accounts, clubStats, myRoles, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
 import { mySessions, scheduledTeams, teamWeek } from "@/lib/schedule";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
@@ -12,26 +13,27 @@ import { Avatar, countdown, Insight, PageHead, usd } from "../ui";
 export const dynamic = "force-dynamic";
 
 const standingBadge: Record<string, string> = { good: "rq-badge--ok", reminded: "rq-badge--warn", charging_blocked: "rq-badge--bad", closed: "" };
+// Category only colors the chip; it grants nothing.
+const categoryBadge: Record<string, string> = { governance: " rq-badge--info", staff: " rq-badge--info", volunteer: " rq-badge--ok" };
 const standingText: Record<string, string> = { good: "Good standing", reminded: "Reminder sent", charging_blocked: "Charging paused", closed: "Closed" };
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
   const me = await requirePerson();
   const { welcome } = await searchParams;
   const { today } = nowLocal();
-  const [org, myHats, teams, family, accts, managed, upcoming, week, household, iced] = await Promise.all([
-    organizationName(me.organizationId), hats(me.id), myTeams(me.id), kids(me.id), accounts(me.id), managedTeams(me.id),
+  const [org, roles, teams, family, accts, managed, upcoming, week, household, iced, clubView, admin] = await Promise.all([
+    organizationName(me.organizationId), myRoles(me.id), myTeams(me.id), kids(me.id), accounts(me.id), managedTeams(me.id),
     mySessions(me.id, me.organizationId, today, 8), mySessions(me.id, me.organizationId, mondayOf(today), 7), householdPeople(me.id),
-    scheduledTeams(me.organizationId, me.id),
+    scheduledTeams(me.organizationId, me.id), can(me.id, "club.view"), can(me.id, "roles.manage"),
   ]);
   const hasIce = new Set(iced.map((t) => t.id));
   const teamLink = (id: string, name: string) => hasIce.has(id)
     ? <Link href={`/schedule?view=team&team=${id}`}>{name}</Link>
     : <span>{name} <span className="small muted">· no ice this season</span></span>;
-  const seesClub = isStaff(myHats);
   const [stats, noGuardian, rinkWeek, programs] = await Promise.all([
-    seesClub ? clubStats(me.organizationId) : null,
-    seesClub ? minorsWithoutGuardian(me.organizationId) : 0,
-    seesClub ? teamWeek(me.organizationId, mondayOf(today), null) : [],
+    clubView ? clubStats(me.organizationId) : null,
+    clubView ? minorsWithoutGuardian(me.organizationId) : 0,
+    clubView ? teamWeek(me.organizationId, mondayOf(today), null) : [],
     family.length ? catalog(me.organizationId, me.id) : [],
   ]);
   const rinkToday = rinkWeek.filter((s) => s.day === today && s.status !== "cancelled");
@@ -39,7 +41,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   // A program closing within a week that nobody in the household is in yet.
   const closing = programs.find((p) => p.kind === "program_registration" && p.closes && p.closes >= today && p.closes <= addDays(today, 7)
     && !p.registered.length && (p.capacity === null || p.taken < p.capacity));
-  const hint = tryThis({ staff: seesClub, hasKids: family.length > 0, manages: managed.length > 0 });
+  const hint = tryThis({ admin, staff: clubView, hasKids: family.length > 0, manages: managed.length > 0 });
 
   const first = me.preferredName ?? me.firstName;
   const kidName = new Map(family.map((k) => [k.id, k.firstName]));
@@ -50,7 +52,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const atRisk = upcoming.find((s) => s.kind === "shared" && s.status === "tentative" && !s.past && s.why.includes("you") && s.hosts < s.minHosts);
   const liveWeek = week.filter((s) => s.status !== "cancelled");
   const people = new Set(liveWeek.flatMap((s) => [...s.why.filter((w) => kidName.has(w)), ...(s.why.some((w) => w === "you" || w === "manage") ? ["me"] : [])]));
-  const isNew = welcome === "1" || (!teams.length && !family.length && !managed.length && !myHats.length);
+  const isNew = welcome === "1" || (!teams.length && !family.length && !managed.length && !roles.length);
   const others = household.filter((p) => p.id !== me.id);
 
   return (
@@ -70,7 +72,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
               {others.map((p) => <Avatar key={p.id} first={p.firstName} last={p.lastName} color={kidColor.get(p.id) ?? "slate"} />)}
             </span>
           )}
-          {!liveWeek.length && seesClub
+          {!liveWeek.length && clubView
             ? <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
             : <Link className="rq-btn" href="/schedule">See your week</Link>}
         </PageHead>
@@ -133,7 +135,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
               </section>
             )}
 
-            {seesClub && (
+            {clubView && (
               <section className="section" aria-labelledby="rink">
                 <div className="section__head">
                   <h2 id="rink" className="section__title">Today on the rink</h2>
@@ -197,7 +199,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
               </section>
             )}
 
-            {!(seesClub && teams.length === 0) && (
+            {!(clubView && teams.length === 0) && (
             <section className="section" aria-labelledby="play">
                 <div className="section__head"><h2 id="play" className="section__title">Where you play</h2></div>
                 {teams.length === 0 ? <div className="rq-card"><span className="empty">You&apos;re not on a roster yet.</span></div> : (
@@ -230,11 +232,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
               ))}
             </div>
             <div className="rq-card">
-              <span className="rq-label">Your hats</span>
-              {myHats.length === 0 ? <span className="empty">No roles yet.</span> : (
+              <span className="rq-label">Your roles</span>
+              {roles.length === 0 ? <span className="empty">No roles yet.</span> : (
                 <div className="chips">
-                  {myHats.map((h, i) => (
-                    <span key={i} className={`rq-badge${h.tier === "governance" || h.tier === "staff" ? " rq-badge--info" : h.tier === "volunteer" ? " rq-badge--ok" : ""}`}>
+                  {roles.map((h, i) => (
+                    <span key={i} className={`rq-badge${categoryBadge[h.category ?? ""] ?? ""}`}>
                       {h.role} · {h.scope ?? "Whole club"}
                     </span>
                   ))}
