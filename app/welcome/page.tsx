@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { sqlClient as sql } from "@/db/client";
 import { addDays, clock, colorOf, timeSpan, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, WEEKDAYS_LONG, weekdayOf, monthDay } from "@/lib/cal";
 import { DEMO_COOKIE, demoCredentials, demoGateOn, demoToken, safeNext, sameText } from "@/lib/demo-gate";
@@ -99,7 +98,8 @@ function IcePlan({ r }: { r: Preview }) {
 export default async function Welcome({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const params = await searchParams;
   const next = safeNext(params.next);
-  if (await signedIn()) redirect(next);
+  // The hero is also the club's public front page, so it shows to everyone; signed-in visitors get a way in instead of the form.
+  const inside = await signedIn();
   const r = await rinkPreview();
   const { today, minute } = nowLocal();
   const skate = nextPublicSkate(today, minute);
@@ -142,7 +142,17 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
       </aside>
 
       <div className="welcome__enter">
-        <EnterForm next={next} />
+        {inside ? (
+          <div className="rq-card enter">
+            <div>
+              <h2 className="enter__title">You&apos;re signed in</h2>
+              <p className="small muted">Pick up where you left off, or look around the club&apos;s public pages.</p>
+            </div>
+            <Link className="rq-btn rq-btn--primary enter__go" href={next}>Continue to the demo</Link>
+          </div>
+        ) : (
+          <EnterForm next={next} />
+        )}
       </div>
 
     </main>
