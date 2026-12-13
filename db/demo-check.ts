@@ -48,6 +48,7 @@ async function main() {
   ok("Learn to Play is one spot from full", ltp && ltp.taken === ltp.cap - 1, JSON.stringify(ltp));
 
   if (process.argv.includes("--register")) await registerChecks(personas);
+  if (process.argv.includes("--fixes")) await fixChecks(personas);
 
   load();
   await sql.end();
@@ -80,6 +81,41 @@ async function registerChecks(personas: Awaited<ReturnType<typeof listPersonas>>
       where a.person_id = ${parent} and b.person_id = p.id) limit 1`;
   ok("person outside the household is refused", (await registerPerson(parent, stranger.id, ybs)) === "who");
   ok("unknown offering is refused", (await registerPerson(parent, kid.id, "00000000-0000-0000-0000-000000000000")) === "gone");
+}
+
+async function fixChecks(personas: Awaited<ReturnType<typeof listPersonas>>["personas"]) {
+  const { catalog, registerPerson, eligiblePeople } = await import("../lib/commerce");
+  const { managedTeams } = await import("../lib/queries");
+  const { loadDemo } = await import("../lib/demo-data");
+  const parent = personas.find((p) => p.label === "Parent")!.personId!;
+  const [{ org, today }] = await sql<{ org: string; today: string }[]>`select organization_id as org, to_char(current_date, 'YYYY-MM-DD') as today from person where id = ${parent}`;
+
+  // Closing dates stay a few days ahead of today, however long ago the data was loaded.
+  await sql`update offering set details = details || '{"closes":"2000-01-01"}'::jsonb where details->>'demo' = 'true' and details ? 'closesDays'`;
+  const ltp = (await catalog(org, parent)).find((p) => p.name === "Learn to Play Hockey");
+  ok("closing date is relative to today", Boolean(ltp?.closes && ltp.closes > today), ltp?.closes ?? "none");
+
+  // A program whose real closing date has passed refuses registration.
+  const [past] = await sql<{ id: string }[]>`update offering set details = (details - 'closesDays') || '{"closes":"2000-01-01"}'::jsonb
+    where name = 'Adult Lessons' and details->>'demo' = 'true' returning id`;
+  const kid = (await eligiblePeople(parent)).find((p) => p.id !== parent)!;
+  ok("closed program is refused", (await registerPerson(parent, kid.id, past.id)) === "closed");
+
+  // An ended team-manager role no longer counts.
+  const before = (await managedTeams(parent)).length;
+  await sql`update role_assignment set ends_on = current_date - 1 where person_id = ${parent}
+    and role_type_id in (select id from role_type where key = 'team_manager')`;
+  const after = (await managedTeams(parent)).length;
+  await sql`update role_assignment set ends_on = null where person_id = ${parent}
+    and role_type_id in (select id from role_type where key = 'team_manager') and ends_on = current_date - 1`;
+  ok("ended manager role hides the team", before > 0 && after === 0, `${before} -> ${after}`);
+
+  // Reset from the app puts the demo back as loaded.
+  await registerPerson(parent, kid.id, (await sql<{ id: string }[]>`select id from offering where name = 'Youth Basic Skills' and details->>'demo' = 'true'`)[0].id);
+  await loadDemo();
+  const again = await counts();
+  load();
+  ok("loadDemo() resets to the loaded state", JSON.stringify(again) === JSON.stringify(await counts()));
 }
 
 main().catch(async (e) => { console.error(e); await sql.end(); process.exit(1); });

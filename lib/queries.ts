@@ -67,6 +67,7 @@ export async function managedTeams(personId: string) {
     join role_type rt on rt.id = ra.role_type_id
     join person_group t on t.id = ra.scope_group_id
     where ra.person_id = ${personId} and rt.key in ('team_manager', 'team_owner', 'program_head')
+      and (ra.ends_on is null or ra.ends_on >= current_date)
     group by t.id, t.name
     order by t.name`;
 }

@@ -28,12 +28,14 @@ export async function eligiblePeople(personId: string) {
 }
 
 const HOLDS = sql`status in ('active', 'pending')`;
+/** Closing date as YYYY-MM-DD: demo programs keep theirs a fixed number of days ahead of today. */
+const CLOSES = sql`case when o.details ? 'closesDays' then to_char(current_date + (o.details->>'closesDays')::int, 'YYYY-MM-DD') else o.details->>'closes' end`;
 
 export async function catalog(orgId: string, personId: string) {
   const people = await eligiblePeople(personId);
   const ids = people.map((p) => p.id);
   return sql<Program[]>`
-    select o.id, o.name, o.kind::text as kind, o.description, o.details->>'ages' as ages, o.details->>'closes' as closes,
+    select o.id, o.name, o.kind::text as kind, o.description, o.details->>'ages' as ages, ${CLOSES} as closes,
       coalesce((select min(amount_cents) from price where offering_id = o.id), 0)::int as "priceCents",
       o.capacity, (select count(*)::int from entitlement e where e.offering_id = o.id and e.${HOLDS}) as taken,
       coalesce((select json_agg(json_build_object('personId', p.id, 'firstName', coalesce(p.preferred_name, p.first_name)))
@@ -41,10 +43,10 @@ export async function catalog(orgId: string, personId: string) {
         where e.offering_id = o.id and e.${HOLDS} and p.id = any(${ids}::uuid[])), '[]') as registered
     from offering o
     where o.organization_id = ${orgId} and o.active and o.kind in ('program_registration', 'membership')
-    order by o.kind = 'membership', o.details->>'closes', o.name`;
+    order by o.kind = 'membership', closes, o.name`;
 }
 
-export type RegisterResult = "ok" | "full" | "already" | "who" | "gone";
+export type RegisterResult = "ok" | "full" | "already" | "who" | "gone" | "closed";
 
 /**
  * Registers `personId` for an offering on behalf of `actorId`: an entitlement, and the fee as a
@@ -54,11 +56,12 @@ export async function registerPerson(actorId: string, personId: string, offering
   if (!/^[0-9a-f-]{36}$/i.test(offeringId) || !/^[0-9a-f-]{36}$/i.test(personId)) return "gone";
   if (!(await eligiblePeople(actorId)).some((p) => p.id === personId)) return "who";
   return sql.begin(async (tx) => {
-    const [o] = await tx<{ id: string; org: string; name: string; capacity: number | null; cents: number }[]>`
-      select o.id, o.organization_id as org, o.name, o.capacity,
+    const [o] = await tx<{ id: string; org: string; name: string; capacity: number | null; cents: number; closed: boolean }[]>`
+      select o.id, o.organization_id as org, o.name, o.capacity, coalesce(${CLOSES} < to_char(current_date, 'YYYY-MM-DD'), false) as closed,
         coalesce((select min(amount_cents) from price where offering_id = o.id), 0)::int as cents
       from offering o where o.id = ${offeringId} and o.active for update`;
     if (!o) return "gone" as const;
+    if (o.closed) return "closed" as const;
     const [{ taken, mine }] = await tx<{ taken: number; mine: number }[]>`
       select count(*)::int as taken, count(*) filter (where holder_person_id = ${personId})::int as mine
       from entitlement where offering_id = ${o.id} and ${HOLDS}`;

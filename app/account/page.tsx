@@ -23,7 +23,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <AppBar who={me} current="account" />
       <main className="page">
         <PageHead eyebrow={`${org} · Account`} title="House account"
-          sub="Snack bar, pro shop, programs and memberships, all on one monthly bill for your household." />
+          sub="Snack bar, pro shop, programs and memberships, all on one monthly bill for your household. Demo history: these charges are made up." />
 
         {paidCents > 0 && (
           <div className="insights">

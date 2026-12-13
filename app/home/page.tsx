@@ -80,7 +80,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
               action={<Link className="rq-btn rq-btn--primary" href={hint.href}>{hint.cta}</Link>} />
             {balance > 0 && (
               <Insight tone="warn" icon="alert" eyebrow="House account" title={`Balance due: ${usd(balance)}`}
-                text="Snack bar, pro shop and program fees since your last payment."
+                text="Snack bar, pro shop and program fees since your last payment (made up for the demo)."
                 action={<Link className="rq-btn" href="/account">See account</Link>} />
             )}
             {closing && (

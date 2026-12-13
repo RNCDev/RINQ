@@ -3,7 +3,8 @@ import { seesClub, tryThis } from "@/lib/nav";
 import { listPersonas } from "@/lib/personas";
 import { hats, kids, managedTeams } from "@/lib/queries";
 import { currentPerson, devLoginEnabled } from "@/lib/session";
-import { logInAs } from "../actions";
+import { demoReloadAllowed } from "@/lib/demo-data";
+import { logInAs, resetDemo } from "../actions";
 import { AppBar } from "../AppBar";
 import { Avatar, Icon, PageHead } from "../ui";
 
@@ -11,8 +12,8 @@ export const dynamic = "force-dynamic";
 
 const COLORS = ["blue", "orange", "pink", "teal", "violet"];
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string }> }) {
+  const { error, reset } = await searchParams;
   if (!devLoginEnabled()) {
     return (
       <>
@@ -21,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </>
     );
   }
-  const [{ personas, source }, me] = await Promise.all([listPersonas(), currentPerson()]);
+  const [{ personas, source }, me, canReset] = await Promise.all([listPersonas(), currentPerson(), demoReloadAllowed()]);
   // One "try this" line per persona, from their roles, for board members exploring alone.
   const hints = new Map(await Promise.all(personas.filter((p) => p.personId).map(async (p) => {
     const [h, k, m] = await Promise.all([hats(p.personId!), kids(p.personId!), managedTeams(p.personId!)]);
@@ -35,6 +36,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <PageHead eyebrow="Demo · log in as" title="Who are you today?"
           sub="Pick a person to see RINQ the way they do: the club office, a player who runs a team, or a parent with kids on the ice." />
         {error === "unknown" && <p className="formerror" role="alert">That person isn&apos;t in this database.</p>}
+        {error === "reset" && <p className="formerror" role="alert">The demo can&apos;t be reset on this server.</p>}
+        {reset === "1" && <p className="small" role="status">The demo is back to how it started: registrations and payments made since are gone.</p>}
         <div className="grid grid--2">
           {personas.map((p, i) => (
             <form key={`${p.firstName} ${p.lastName}`} action={logInAs}>
@@ -67,6 +70,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <span className="muted">Set up yourself and your household, then come straight in.</span>
           </Link>
         </div>
+        {canReset && (
+          <form action={resetDemo} className="row">
+            <button className="rq-btn rq-btn--sm" type="submit">Reset the demo</button>
+            <span className="small muted">Someone else may have tried things first. This puts programs, registrations and balances back to the start.</span>
+          </form>
+        )}
         {process.env.NODE_ENV !== "production" && <p className="small muted">
           {source === "private"
             ? "Using data/private/personas.json with the TeamSnap import (pnpm db:import)."

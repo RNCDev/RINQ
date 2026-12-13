@@ -14,6 +14,7 @@ const ERRORS: Record<string, string> = {
   already: "They're already registered for that program.",
   who: "You can only register people in your own household.",
   gone: "That program isn't open for registration any more.",
+  closed: "Registration for that program has closed.",
 };
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ done?: string; who?: string; error?: string }> }) {
@@ -68,7 +69,8 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
 function ProgramCard({ p, people, today }: { p: Program; people: { id: string; firstName: string }[]; today: string }) {
   const left = p.capacity === null ? null : Math.max(0, p.capacity - p.taken);
   const full = left === 0;
-  const closingSoon = p.closes !== null && p.closes >= today && p.closes <= addDays(today, 7);
+  const closed = p.closes !== null && p.closes < today;
+  const closingSoon = !closed && p.closes !== null && p.closes <= addDays(today, 7);
   const already = new Set(p.registered.map((r) => r.personId));
   // One membership covers the household: once someone holds it, nobody else is offered it.
   const open = p.kind === "membership" && already.size > 0 ? [] : people.filter((x) => !already.has(x.id));
@@ -83,12 +85,12 @@ function ProgramCard({ p, people, today }: { p: Program; people: { id: string; f
         <span className="stat program__price">{usd(p.priceCents)}</span>
       </div>
       <div className="chips">
-        {full ? <span className="rq-badge rq-badge--bad">Full</span>
+        {closed ? <span className="rq-badge">Closed</span> : full ? <span className="rq-badge rq-badge--bad">Full</span>
           : left !== null && <span className={`rq-badge${left <= 3 ? " rq-badge--warn" : ""}`}>{`${left} ${left === 1 ? "spot" : "spots"} left`}</span>}
-        {p.closes && <span className={`rq-badge${closingSoon ? " rq-badge--warn" : ""}`}>{`Closes ${monthDay(p.closes)}`}</span>}
+        {p.closes && !closed && <span className={`rq-badge${closingSoon ? " rq-badge--warn" : ""}`}>{`Closes ${monthDay(p.closes)}`}</span>}
         {p.registered.map((r) => <span key={r.personId} className="rq-badge rq-badge--ok">{`${r.firstName} is registered`}</span>)}
       </div>
-      {!full && open.length > 0 && (
+      {!full && !closed && open.length > 0 && (
         <div className="row program__go">
           <label className="rq-field grow">
             <span className="rq-field__label">Who</span>
