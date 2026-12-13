@@ -1,16 +1,16 @@
-/** Which member tabs a person sees. Everyone: Home, Calendar, Register, Account. Teams with "Run a team"; Club with "See the Club tab". */
+/** Which member tabs a person sees. Everyone: Home, Calendar, Messages, Register, Account. Teams with "Run a team"; Club with "See the Club tab". */
 import { managedTeams } from "./queries";
 import { can } from "./rbac";
 
-export type Tab = "home" | "schedule" | "register" | "account" | "teams" | "club";
+export type Tab = "home" | "schedule" | "messages" | "register" | "account" | "teams" | "club";
 
-export const TAB_LABEL: Record<Tab, string> = { home: "Home", schedule: "Calendar", register: "Register", account: "Account", teams: "Teams", club: "Club" };
+export const TAB_LABEL: Record<Tab, string> = { home: "Home", schedule: "Calendar", messages: "Messages", register: "Register", account: "Account", teams: "Teams", club: "Club" };
 // The Calendar tab keeps /schedule: /calendar is the club's public calendar.
-export const TAB_HREF: Record<Tab, string> = { home: "/home", schedule: "/schedule", register: "/register", account: "/account", teams: "/teams", club: "/club" };
+export const TAB_HREF: Record<Tab, string> = { home: "/home", schedule: "/schedule", messages: "/messages", register: "/register", account: "/account", teams: "/teams", club: "/club" };
 
 export async function tabsFor(personId: string): Promise<Tab[]> {
   const [club, managed] = await Promise.all([can(personId, "club.view"), managedTeams(personId)]);
-  return ["home", "schedule", "register", "account", ...(managed.length ? ["teams" as const] : []), ...(club ? ["club" as const] : [])];
+  return ["home", "schedule", "messages", "register", "account", ...(managed.length ? ["teams" as const] : []), ...(club ? ["club" as const] : [])];
 }
 
 export type TryThis = { title: string; text: string; href: string; cta: string };

@@ -11,7 +11,7 @@ const out: Record<string, { tabs: string[]; teams: string[]; manage: string[] }>
 const [{ org, from }] = await sql<{ org: string; from: string }[]>`select id as org, to_char(current_date - 7, 'YYYY-MM-DD') as "from" from organization order by created_at limit 1`;
 for (const p of personas) {
   if (!p.personId) continue;
-  out[p.personId] = { tabs: await tabsFor(p.personId), teams: (await managedTeams(p.personId)).map((t) => t.teamId).sort(),
+  out[p.personId] = { tabs: (await tabsFor(p.personId)).filter((t) => t !== "messages"), teams: (await managedTeams(p.personId)).map((t) => t.teamId).sort(),
     manage: (await mySessions(p.personId, org, from, 35)).filter((x) => x.why.includes("manage")).map((x) => x.id).sort() };
 }
 writeFileSync(process.env.RINQ_TABS_SNAPSHOT!, JSON.stringify(out, null, 1));

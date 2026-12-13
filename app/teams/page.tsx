@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { addDays, mondayOf, nowLocal, relativeDay, timeSpan } from "@/lib/cal";
 import { managedTeams, organizationName, roster } from "@/lib/queries";
+import { conversationForGroup } from "@/lib/messages";
 import { teamWeek } from "@/lib/schedule";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
@@ -15,6 +16,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
   const [org, teams] = await Promise.all([organizationName(me.organizationId), managedTeams(me.id)]);
   if (!teams.length) redirect("/home");
   const team = teams.find((t) => t.teamId === q.team) ?? teams[0];
+  const chat = team ? await conversationForGroup(me.id, team.teamId) : null;
   const { today } = nowLocal();
   const monday = mondayOf(today);
   const [players, thisWeek, nextWeek] = await Promise.all([
@@ -72,15 +74,11 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
               ))}
               <Link className="small" href={`/schedule?view=team&team=${team.teamId}`}>See the team calendar →</Link>
             </div>
-            <form className="rq-card">
+            <div className="rq-card rq-stack">
               <span className="rq-label">Message the team</span>
-              <label className="rq-field">
-                <span className="rq-field__label">{`To: ${players.length} players${team.minors ? " and their guardians" : ""}`}</span>
-                <textarea className="rq-input" rows={4} placeholder="Practice moved to 7:15 on Saturday…" />
-              </label>
-              <button className="rq-btn" type="button" disabled>Send</button>
-              <span className="small muted">Demo: messages aren&apos;t sent.</span>
-            </form>
+              <span className="small">{`The team chat reaches ${players.length} players${team.minors ? " and the guardians of the kids" : ""}. You can pin and remove messages there.`}</span>
+              {chat ? <Link className="rq-btn rq-btn--primary" href={`/messages/${chat}`}>Open the team chat</Link> : <span className="empty">No chat for this team.</span>}
+            </div>
           </aside>
         </div>
       </main>

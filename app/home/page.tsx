@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { addDays, clock, colorOf, monthDay, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, timeSpan } from "@/lib/cal";
 import { catalog } from "@/lib/commerce";
+import { myConversations } from "@/lib/messages";
 import { tryThis } from "@/lib/nav";
 import { can } from "@/lib/rbac";
 import { accounts, clubStats, myRoles, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
@@ -26,6 +27,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
     mySessions(me.id, me.organizationId, today, 8), mySessions(me.id, me.organizationId, mondayOf(today), 7), householdPeople(me.id),
     scheduledTeams(me.organizationId, me.id), can(me.id, "club.view"), can(me.id, "roles.manage"),
   ]);
+  const officeReply = (await myConversations(me.id)).find((c) => c.kind === "office" && c.unread > 0);
   const hasIce = new Set(iced.map((t) => t.id));
   const teamLink = (id: string, name: string) => hasIce.has(id)
     ? <Link href={`/schedule?view=team&team=${id}`}>{name}</Link>
@@ -93,6 +95,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
             {isNew && (
               <Insight tone="info" icon="spark" eyebrow="Welcome to RINQ" title="Your account is set up"
                 text="When a coach or the front desk adds you or your kids to a roster, your ice shows up here and on your schedule." />
+            )}
+            {officeReply && (
+              <Insight tone="info" icon="users" eyebrow="Messages" title="The club office wrote to you"
+                text={officeReply.last ?? ""} action={<Link className="rq-btn" href={`/messages/${officeReply.id}`}>Read it</Link>} />
             )}
             {next && (
               <Insight tone="ok" icon="clock"
