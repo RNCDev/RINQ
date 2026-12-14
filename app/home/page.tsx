@@ -7,6 +7,7 @@ import { tryThis } from "@/lib/nav";
 import { can } from "@/lib/rbac";
 import { accounts, clubStats, myRoles, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
 import { mySessions, scheduledTeams, teamWeek } from "@/lib/schedule";
+import { facilityCatchUpFor } from "@/lib/facility-data";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { toggleSignup } from "../schedule/actions";
@@ -28,6 +29,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const { welcome } = await searchParams;
   const { today } = nowLocal();
   await catchUpFor(me.id);
+  // Locker rooms for the next two weeks (idempotent; usually nothing to do).
+  await facilityCatchUpFor(me.id);
   const [org, roles, teams, family, accts, managed, upcoming, week, household, iced, clubView, admin] = await Promise.all([
     organizationName(me.organizationId), myRoles(me.id), myTeams(me.id), kids(me.id), accounts(me.id), managedTeams(me.id),
     mySessions(me.id, me.organizationId, today, 8), mySessions(me.id, me.organizationId, mondayOf(today), 7), householdPeople(me.id),

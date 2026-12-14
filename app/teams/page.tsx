@@ -10,6 +10,7 @@ import { nudgeAction } from "./actions";
 import { Insight } from "../ui";
 import { STATUS } from "../account/forms/labels";
 import { teamWeek } from "@/lib/schedule";
+import { facilityCatchUpFor } from "@/lib/facility-data";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { PageHead } from "../ui";
@@ -26,6 +27,8 @@ const NUDGED: Record<string, [string, "ok" | "info" | "warn"]> = {
 
 export default async function TeamsPage({ searchParams }: { searchParams: Promise<{ team?: string; nudged?: string | string[]; taken?: string }> }) {
   const me = await requirePerson();
+  // Locker rooms for the next two weeks (idempotent; usually nothing to do).
+  await facilityCatchUpFor(me.id);
   const q = await searchParams;
   const [org, teams] = await Promise.all([organizationName(me.organizationId), managedTeams(me.id)]);
   if (!teams.length) redirect("/home");

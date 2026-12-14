@@ -2,6 +2,7 @@ import Link from "next/link";
 import { addDays, colorOf, DIVISION_COLORS, hhmm, isValidYmd, mondayOf, monthDay, nowLocal, relativeDay, shortTitle, timeSpan, clock, weekdayOf, WEEKDAYS, weekRange, dayNum } from "@/lib/cal";
 import { kids as kidsOf, organizationName } from "@/lib/queries";
 import { mySessions, scheduledTeams, teamBlocks, teamWeek, type CalSession } from "@/lib/schedule";
+import { facilityCatchUpFor } from "@/lib/facility-data";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { Avatar, countdown, Icon, Insight, PageHead } from "../ui";
@@ -17,6 +18,8 @@ type View = "my" | "team" | "rink";
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requirePerson();
+  // Locker rooms for the next two weeks (idempotent; usually nothing to do).
+  await facilityCatchUpFor(me.id);
   const q = await searchParams;
   const { today, minute: nowMin } = nowLocal();
   const thisMonday = mondayOf(today);
