@@ -21,6 +21,7 @@ import * as people from "./schema/people";
 import * as policy from "./schema/policy";
 import * as schedule from "./schema/schedule";
 import * as tenancy from "./schema/tenancy";
+import * as tickets from "./schema/tickets";
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "SCHEMA.md");
 
@@ -34,6 +35,7 @@ const AREAS: { key: string; title: string; blurb: string; mod: Record<string, un
   { key: "policy", title: "Rules", blurb: "Each club's rules as versioned settings with an effective date.", mod: policy },
   { key: "messages", title: "Messages", blurb: "Group chats, each person's thread with the club office, and club announcements. Pins, removals and who has read up to when.", mod: messages },
   { key: "forms", title: "Forms", blurb: "The club's versioned waiver, code of conduct, medical form and photo release; who signed which version each season; medical details and emergency contacts.", mod: forms },
+  { key: "tickets", title: "Tickets", blurb: "Public skating tickets. A series holds prices, member discount and capacity for its sessions, and a session can override any of them. Orders stand alone (guests have no house account): a code, a buyer, lines priced when sold, a total, and valid, checked in or void.", mod: tickets },
   { key: "accounting", title: "Accounting", blurb: "How RINQ's money maps to QuickBooks account names (only where the default was changed), and which date ranges were exported.", mod: accounting },
   { key: "audit", title: "Change log", blurb: "Who changed what and when, with the before and after. Role and permission changes write here.", mod: audit },
 ];
