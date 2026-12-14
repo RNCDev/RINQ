@@ -281,17 +281,17 @@ tr.is-past td { opacity: 0.5; }
 .fp-hint { margin: 0; }
 .fp-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--aside-w); gap: var(--space-6); align-items: start; }
 
-.fp-tabs { position: relative; display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--surface-track); }
-.fp-tabs__ind { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: var(--radius-pill); background: var(--surface-card); box-shadow: var(--shadow-raised);
+.fp-tabs { position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-control); background: var(--surface-track); }
+.fp-tabs__ind { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 6px; background: var(--surface-card); box-shadow: 0 0 0 1px var(--card-border), 0 1px 2px rgba(14,23,38,0.08);
   transition: transform var(--dur-base) var(--ease-settle), width var(--dur-base) var(--ease-settle); }
-.fp-tabs__tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-pill);
+.fp-tabs__tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-5); border: 0; border-radius: 6px;
   background: none; color: var(--ink-muted); font: 500 15px/1 var(--font-display); letter-spacing: -0.01em; cursor: pointer; transition: color var(--dur-fast); }
 .fp-tabs__tab[aria-selected="true"] { color: var(--ink); }
 .fp-tabs__tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.fp-tabs__count { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; background: var(--warn-tint); color: var(--warn-ink); font: 600 11px/20px var(--font-sans); text-align: center; }
+.fp-tabs__count { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; background: var(--warn-tint); color: var(--warn-ink); font: 600 11px/20px var(--font-sans); text-align: center; }
 .fp-tabs__unsaved { font: 600 11px/1 var(--font-sans); color: var(--info-ink); }
 
-.fp-stage { position: relative; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-raised);
+.fp-stage { position: relative; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-card); border: 1px solid var(--card-border); box-shadow: var(--shadow-raised);
   display: flex; align-items: center; justify-content: center; perspective: 2400px; transition: height var(--dur-slow) var(--ease-settle); }
 .fp-stage__floor { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding-bottom: 28px; box-sizing: border-box; animation: fp-floor-in var(--dur-slow) var(--ease-settle); }
 @keyframes fp-floor-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
@@ -324,7 +324,7 @@ tr.is-past td { opacity: 0.5; }
 .fp-dot--ok { background: #3FA066; } .fp-dot--busy { background: #2F6FE4; } .fp-dot--work { background: #D8961E; } .fp-dot--closed { background: #D64545; }
 .fp-dot--guess { background: none; box-shadow: inset 0 0 0 1.5px #8A95A8; } .fp-dot--planned { background: #B6BFCC; }
 
-.fp-rail { position: sticky; top: var(--space-5); max-height: calc(100vh - 2 * var(--space-5)); overflow: auto; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-rest); }
+.fp-rail { position: sticky; top: var(--space-5); max-height: calc(100vh - 2 * var(--space-5)); overflow: auto; border-radius: var(--radius-md); background: var(--surface-card); border: 1px solid var(--card-border); }
 .fp-rail__head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-4) var(--space-5) var(--space-3);
   background: var(--surface-card); font: 500 18px/24px var(--font-display); letter-spacing: -0.01em; border-bottom: 1px solid var(--line); }
 .fp-rail__head .muted { font: 400 13px var(--font-sans); }
@@ -524,3 +524,5 @@ a.tl__blk:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px curre
 .subtabs__panel { animation: subtab-in var(--dur-base) var(--ease-settle); }
 @keyframes subtab-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .tabhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-height: 20px; }
+
+.fp-tabcard { max-width: 720px; }

@@ -9,6 +9,7 @@ import { closeAction, endClosureAction, lockerAction, readingAction, reportActio
 import { FloorPlan } from "./FloorPlan";
 import { WO_STATUS } from "./labels";
 import { CloseConfirm } from "./CloseConfirm";
+import { SubTabs } from "../SubTabs";
 
 export const dynamic = "force-dynamic";
 
@@ -74,11 +75,18 @@ export default async function FacilityPage({ searchParams }: { searchParams: Pro
 
 function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: string }) {
   const r = p.room;
+  const lockers = canManage && p.lockerRows.length > 0 && p.lockerRooms.length > 0;
   return (
-    <div className="split fp-more" id="room">
-      <section className="section" aria-labelledby="room-more">
-        <div className="section__head"><h2 id="room-more" className="section__title">{r.name}: equipment and locker rooms</h2></div>
-        {p.equipment.length === 0 && !(canManage && p.lockerRows.length > 0 && p.lockerRooms.length > 0) && (
+    <section className="section fp-more" id="room" aria-labelledby="room-more">
+      <div className="section__head"><h2 id="room-more" className="section__title">{r.name}</h2></div>
+      <SubTabs label={r.name} tabs={[
+        { id: "equipment", label: "Equipment", count: p.equipment.length },
+        ...(lockers ? [{ id: "lockers", label: "Locker rooms", count: p.lockerRows.length }] : []),
+        { id: "report", label: "Report a problem" },
+        ...(canManage && !r.planned ? [{ id: "close", label: "Close this room" }] : []),
+      ]}>
+      <div className="section">
+        {p.equipment.length === 0 && (
           <div className="rq-card"><span className="empty">No equipment is tracked in this room.</span></div>
         )}
         {p.equipment.map((e) => (
@@ -108,8 +116,9 @@ function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: str
           </div>
         ))}
 
-        {canManage && p.lockerRows.length > 0 && p.lockerRooms.length > 0 && (
-          <div className="rq-card">
+      </div>
+        {lockers && (
+          <div className="rq-card fp-tabcard">
             <span className="rq-label">Locker rooms for today&apos;s sessions</span>
             {p.lockerRows.map((l) => (
               <form key={`${l.sessionId}:${l.spaceId ?? "none"}`} action={lockerAction} className="row fp-inline">
@@ -124,19 +133,15 @@ function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: str
             ))}
           </div>
         )}
-      </section>
-
-      <aside className="section" style={{ gap: "var(--space-4)" }} aria-label="Report or close">
-        <form action={reportAction} className="rq-card rq-stack">
-          <span className="rq-label">Report a problem here</span>
+        <form action={reportAction} className="rq-card rq-stack fp-tabcard">
+          <span className="rq-label">Tell the club office what is wrong in {r.name}. They see it on Work orders.</span>
           <input type="hidden" name="space" value={r.id} />
           <label className="rq-field"><span className="rq-field__label">What&apos;s wrong</span><input className="rq-input" name="title" required maxLength={120} /></label>
           <label className="rq-field"><span className="rq-field__label">Details (optional)</span><textarea className="rq-input" name="description" rows={3} maxLength={2000} /></label>
           <button className="rq-btn" type="submit">Report it</button>
         </form>
         {canManage && !r.planned && (
-          <form action={closeAction} className="rq-card rq-stack">
-            <span className="rq-label">Close this room</span>
+          <form action={closeAction} className="rq-card rq-stack fp-tabcard">
             <input type="hidden" name="space" value={r.id} />
             {p.parts.length > 0 && (
               <label className="rq-field"><span className="rq-field__label">Which part</span>
@@ -157,8 +162,8 @@ function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: str
             <CloseConfirm />
           </form>
         )}
-      </aside>
-    </div>
+      </SubTabs>
+    </section>
   );
 }
 
