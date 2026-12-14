@@ -16,10 +16,15 @@ const ymd = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-
   && !isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 const days = (r: Range) => (Date.parse(r.to) - Date.parse(r.from)) / 86400000;
 
-/** A range from query values; anything wrong gives the last 30 days through today. */
+/**
+ * A range from query values, ending yesterday at the latest: today isn't over, and a journal
+ * must not post what hasn't happened yet (a skate recognised before a later void). Anything
+ * wrong gives the 30 days before today.
+ */
 export function parseRange(from: unknown, to: unknown, today: string): Range {
-  if (ymd(from) && ymd(to) && from <= to && days({ from, to }) <= 366) return { from, to };
-  return { from: addDays(today, -29), to: today };
+  const yesterday = addDays(today, -1);
+  if (ymd(from) && ymd(to) && from <= to && from <= yesterday && days({ from, to }) <= 366) return { from, to: to < yesterday ? to : yesterday };
+  return { from: addDays(today, -30), to: yesterday };
 }
 
 const year = (d: string) => d.slice(0, 4);

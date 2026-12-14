@@ -90,7 +90,9 @@ one balanced journal entry. Its Journal No is a stable reference built from the 
 - `P-<…>` for a payment;
 - `T-<ticket code>` for a ticket sale;
 - `TR-<code>` for a ticket recognised as income;
-- `TV-<code>` for a voided ticket.
+- `TV-<code>` for a voided ticket;
+- `CA-<8 chars of charge id>` when credit left by an earlier overpayment pays a charge
+  (Dr Customer credits, Cr Accounts Receivable, on the charge date).
 
 | Event | Date | Debit | Credit | Name |
 |---|---|---|---|---|
@@ -233,9 +235,11 @@ Rules:
 
 - **Time zone.** Use the organization's `timezone` column, as lib/tickets.ts does. Don't
   hard-code America/New_York.
+- **Ranges end yesterday at the latest** (added after review). Today isn't over, and a
+  journal must not post a skate's recognition before a later void.
 - **Default range.** The demo seed dates rows relative to today (charges 3–40 days ago,
   tickets within ±14 days), not fixed to Nov–Dec 2026. "Last month" would show almost
-  nothing, so the default range is the last 30 days through today.
+  nothing, so the default range is the 30 days before today.
 - **Categories.** A channel of `snack_bar` or `pro_shop`, or a description starting
   "Snack bar" or "Pro shop", wins over the offering kind. After that comes the offering
   kind, then "Other charges". Charges made in the app have channel `demo`, so for those

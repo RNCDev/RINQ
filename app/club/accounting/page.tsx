@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { monthDay, nowLocal, TZ } from "@/lib/cal";
+import { addDays, monthDay, nowLocal, TZ } from "@/lib/cal";
 import { accountingView, parseRange, rangeLabel } from "@/lib/accounting-data";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../../AppBar";
@@ -21,7 +21,9 @@ const FILES = [
 export default async function Accounting({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const me = await requirePerson();
   const q = await searchParams;
-  const range = parseRange(q.from, q.to, nowLocal().today);
+  const { today } = nowLocal();
+  const range = parseRange(q.from, q.to, today);
+  const yesterday = addDays(today, -1);
   const v = await accountingView(me.id, range);
   if (!v) notFound();
   const qs = `from=${range.from}&to=${range.to}`;
@@ -42,13 +44,13 @@ export default async function Accounting({ searchParams }: { searchParams: Promi
       <AppBar who={me} current="club" />
       <main className="page">
         <PageHead eyebrow="Club · Accounting" title="Export to QuickBooks"
-          sub="Pick the dates, check the numbers, then download the files QuickBooks imports. Every download and every account change goes in the change log.">
+          sub="Pick the dates (up to yesterday: today isn't over yet), check the numbers, then download the files QuickBooks imports. Every download and every account change goes in the change log.">
           <Link className="rq-btn" href="/club">Back to Club</Link>
         </PageHead>
 
         <form className="row club__search" method="get">
-          <label className="rq-field"><span className="rq-field__label">From</span><input className="rq-input" type="date" name="from" defaultValue={range.from} /></label>
-          <label className="rq-field"><span className="rq-field__label">To</span><input className="rq-input" type="date" name="to" defaultValue={range.to} /></label>
+          <label className="rq-field"><span className="rq-field__label">From</span><input className="rq-input" type="date" name="from" defaultValue={range.from} max={yesterday} /></label>
+          <label className="rq-field"><span className="rq-field__label">To</span><input className="rq-input" type="date" name="to" defaultValue={range.to} max={yesterday} /></label>
           <button className="rq-btn rq-btn--primary" type="submit">Show</button>
         </form>
 

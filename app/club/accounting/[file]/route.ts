@@ -1,10 +1,20 @@
-/** The three QuickBooks files. 404 for anyone without accounts.export, and for any other name. */
+/**
+ * The three QuickBooks files. 404 for anyone without accounts.export, and for any other name.
+ * A download is logged (and feeds the overlap warning), so only a real GET from this site or a
+ * typed address counts: HEAD is refused, and so is a request another site started.
+ */
 import type { NextRequest } from "next/server";
 import { nowLocal } from "@/lib/cal";
 import { download, FILE_KEYS, parseRange, type FileKey } from "@/lib/accounting-data";
 import { currentPerson } from "@/lib/session";
 
+export function HEAD() {
+  return new Response(null, { status: 405, headers: { Allow: "GET" } });
+}
+
 export async function GET(request: NextRequest, ctx: { params: Promise<{ file: string }> }) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return new Response("Download this file from Club › Accounting.", { status: 403 });
   const { file } = await ctx.params;
   const key = file.replace(/\.csv$/, "");
   const me = await currentPerson();

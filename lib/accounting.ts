@@ -53,7 +53,7 @@ export type OrderRec = {
 };
 export type JournalLine = { no: string; day: string; account: string; debit: number; credit: number; description: string; name: string; demo: boolean };
 export type DetailRow = {
-  day: string; basis: "Accrual" | "Cash" | "Both"; type: "charge" | "payment" | "ticket sale" | "ticket recognised" | "ticket void";
+  day: string; basis: "Accrual" | "Cash" | "Both"; type: "charge" | "payment" | "credit applied" | "ticket sale" | "ticket recognised" | "ticket void";
   ref: string; customer: string; category: string; account: string; cents: number; method: string; description: string; sessionDay: string; demo: boolean;
 };
 export type Posted = {
@@ -120,15 +120,27 @@ export function post(input: { charges: ChargeRec[]; payments: PaymentRec[]; orde
   for (const events of byAccount.values()) {
     events.sort((a, b) => a.at - b.at || a.order - b.order);
     const open: { cents: number; key: CategoryKey }[] = [];
+    /** Money paid beyond what was owed, waiting for the next charge (as RINQ's balance nets it). */
+    let credit = 0;
     for (const e of events) {
       if (e.charge) {
         const c = e.charge;
         const key = categoryOf(c);
-        open.push({ cents: c.cents, key });
+        const use = Math.min(credit, c.cents);
+        credit -= use;
+        if (c.cents > use) open.push({ cents: c.cents - use, key });
         if (!inRange(c.day)) continue;
         const ref = `C-${c.id.slice(0, 8)}`;
         entry(ref, c.day, c.demo, c.customer, c.description, [["ar", c.cents]], [[key, c.cents]]);
         row({ day: c.day, basis: "Accrual", type: "charge", ref: no(ref, c.demo), customer: c.customer, key, cents: c.cents, method: "", description: c.description, sessionDay: "", demo: c.demo });
+        if (use > 0) {
+          const cref = `CA-${c.id.slice(0, 8)}`;
+          const d = `Credit on account applied to ${c.description}`;
+          entry(cref, c.day, c.demo, c.customer, d, [["customer_credits", use]], [["ar", use]]);
+          const base = { day: c.day, basis: "Cash" as const, type: "credit applied" as const, ref: no(cref, c.demo), customer: c.customer, method: "", description: d, sessionDay: "", demo: c.demo };
+          row({ ...base, key: UNAPPLIED, cents: -use });
+          row({ ...base, key, cents: use });
+        }
         continue;
       }
       const p = e.payment!;
@@ -141,6 +153,7 @@ export function post(input: { charges: ChargeRec[]; payments: PaymentRec[]; orde
         left -= take;
         if (open[0].cents === 0) open.shift();
       }
+      if (p.method !== "account_credit") credit += left;
       if (!inRange(p.day)) continue;
       const ref = `P-${p.id.slice(0, 8)}`;
       const description = `Payment · ${p.method === "account_credit" ? "account credit" : p.method}`;

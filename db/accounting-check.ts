@@ -85,6 +85,16 @@ async function rulesChecks() {
     ok("overpayment balances", balanced(p));
   }
   {
+    const p = run({ charges: [charge({ cents: 5000, day: "2026-12-01", at: at("2026-12-01") }), charge({ id: "c2c2c2c2-0000-4000-8000-000000000000", cents: 2000, description: "Snack bar: pretzel", offeringKind: null, day: "2026-12-03", at: at("2026-12-03") })],
+      payments: [payment({ cents: 6000, day: "2026-12-02", at: at("2026-12-02") }), payment({ cents: 1000, day: "2026-12-04", at: at("2026-12-04") })] });
+    const net = (acct: string) => p.journal.filter((l) => l.account === acct).reduce((s, l) => s + l.debit - l.credit, 0);
+    ok("credit-used: a later charge uses the credit", lines(p, "CA-c2c2c2c2") === "Accounts Receivable (A/R) Cr 1000; Customer credits Dr 1000", lines(p, "CA-c2c2c2c2"));
+    ok("credit-used: A/R and Customer credits both end at zero", net("Accounts Receivable (A/R)") === 0 && net("Customer credits") === 0, `${net("Accounts Receivable (A/R)")}/${net("Customer credits")}`);
+    ok("credit-used: Unapplied cash moves to the charge's category", cashBy(p, "Unapplied") === 0 && cashBy(p, "Snack bar") === 2000 && cashBy(p, "Membership") === 5000,
+      `${cashBy(p, "Unapplied")}/${cashBy(p, "Snack bar")}/${cashBy(p, "Membership")}`);
+    ok("credit-used balances", balanced(p));
+  }
+  {
     const p = run({ charges: [charge({})], payments: [payment({ method: "account_credit" })] });
     const no = p.journal.find((l) => l.no.startsWith("P-"))!.no;
     ok("account-credit debits Customer credits", lines(p, no) === "Accounts Receivable (A/R) Cr 4000; Customer credits Dr 4000", lines(p, no));
@@ -203,10 +213,12 @@ async function dataChecks() {
     ok("tz-sql: 11:30 pm New York on Jun 30 is Jun 30", mine.some((c) => c.description === "Lost key" && c.day === "2025-06-30"), JSON.stringify(mine.map((c) => c.day)));
     ok("loaded charges are not demo", mine.every((c) => !c.demo) && mine.length === 2);
 
-    ok("parseRange: junk → last 30 days", JSON.stringify(D.parseRange("__proto__", "2026-13-40", "2026-12-14")) === JSON.stringify({ from: "2026-11-15", to: "2026-12-14" }));
-    ok("parseRange: reversed → default", D.parseRange("2026-12-10", "2026-12-01", "2026-12-14").from === "2026-11-15");
-    ok("parseRange: over a year → default", D.parseRange("2025-01-01", "2026-12-01", "2026-12-14").from === "2026-11-15");
-    ok("parseRange: arrays → default", D.parseRange(["2026-12-01"], "2026-12-05", "2026-12-14").from === "2026-11-15");
+    ok("parseRange: junk → the 30 days before today", JSON.stringify(D.parseRange("__proto__", "2026-13-40", "2026-12-14")) === JSON.stringify({ from: "2026-11-14", to: "2026-12-13" }));
+    ok("parseRange: reversed → default", D.parseRange("2026-12-10", "2026-12-01", "2026-12-14").from === "2026-11-14");
+    ok("parseRange: over a year → default", D.parseRange("2025-01-01", "2026-12-01", "2026-12-14").from === "2026-11-14");
+    ok("parseRange: arrays → default", D.parseRange(["2026-12-01"], "2026-12-05", "2026-12-14").from === "2026-11-14");
+    ok("parseRange: never reaches today", JSON.stringify(D.parseRange("2026-12-01", "2026-12-31", "2026-12-14")) === JSON.stringify({ from: "2026-12-01", to: "2026-12-13" }));
+    ok("parseRange: a range starting today or later → default", D.parseRange("2026-12-14", "2026-12-20", "2026-12-14").from === "2026-11-14");
     ok("parseRange: a good range stays", JSON.stringify(D.parseRange("2026-11-01", "2026-11-30", "2026-12-14")) === JSON.stringify({ from: "2026-11-01", to: "2026-11-30" }));
     ok("rangeLabel", D.rangeLabel({ from: "2026-11-01", to: "2026-11-30" }) === "Nov 1–30, 2026" && D.rangeLabel({ from: "2026-11-15", to: "2026-12-14" }) === "Nov 15 – Dec 14, 2026"
       && D.rangeLabel({ from: "2026-12-15", to: "2027-01-13" }) === "Dec 15, 2026 – Jan 13, 2027", D.rangeLabel({ from: "2026-11-15", to: "2026-12-14" }));
