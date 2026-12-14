@@ -314,6 +314,18 @@ async function dataChecks() {
     const [{ by }] = await sql<{ by: string | null }[]>`select cancelled_by_closure_id::text by from scheduled_session where id = ${s9}`.catch(() => [{ by: "no column" }]);
     ok("closure: cancelled sessions name the closure", typeof mk === "object" && by === mk.id, String(by));
 
+    // A double submit: two identical closures at once make one closure, one message each, and the same summary.
+    const s10 = await session(TAG + " A double", 15 * day + 14 * H, 15 * day + 15 * H, teamA);
+    const seenG = (await inbox(guardian)).length;
+    const input = { spaceId: ice.id, startsAt: at(15 * day), endsAt: at(15 * day + 20 * H), reason: "double click" };
+    const [d1, d2] = await Promise.all([D.createClosure(admin, input), D.createClosure(admin, input)]);
+    const [{ n: dupes }] = await sql<{ n: number }[]>`select count(*)::int n from closure where space_id = ${ice.id} and reason = 'double click'`;
+    ok("double-submit: one closure", dupes === 1, String(dupes));
+    ok("double-submit: both answers say what the closure did", typeof d1 === "object" && typeof d2 === "object" && d1.id === d2.id && d1.cancelled === 1 && d2.cancelled === 1
+      && d1.messaged === d2.messaged, JSON.stringify([d1, d2]));
+    ok("double-submit: the guardian hears once", (await inbox(guardian)).length - seenG === 1);
+    void s10;
+
     // Rinks keep their names (public skating and the schedule find them by name).
     const renamed = await D.saveLayout(admin, [{ id: ice.id, x: 0, y: 0, w: 10, h: 10, name: TAG + " ice palace" }]);
     const [{ name: iceName }] = await sql<{ name: string }[]>`select name from space where id = ${ice.id}`;

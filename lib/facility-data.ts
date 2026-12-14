@@ -242,9 +242,18 @@ export async function createClosure(viewerId: string, input: ClosureInput): Prom
   const startsAt = new Date(input.startsAt), endsAt = input.endsAt ? new Date(input.endsAt) : null;
   if (!reason || reason.length > 200 || isNaN(startsAt.getTime()) || (endsAt && (isNaN(endsAt.getTime()) || endsAt <= startsAt))) return "invalid";
   return sql.begin(async (tx) => {
+    // One closure at a time per club, and never alongside a catch-up (which hands out locker rooms).
+    await tx`set local lock_timeout = '10s'`;
+    await tx`select pg_advisory_xact_lock(hashtext(${`facility:${o.org}`}))`;
     const spaces = await loadSpaces(tx, o.org);
     const space = spaces.find((s) => s.id === input.spaceId);
     if (!space) return "notfound" as const;
+    // A double submit: the same closure again answers with what the first one did.
+    const [same] = await tx<{ id: string; after: { cancelled?: number; refunded?: number; messaged?: number } | null }[]>`
+      select c.id, (select a.after from audit_event a where a.entity = 'closure' and a.entity_id = c.id and a.action = 'facility.closure' limit 1) as after
+      from closure c where c.space_id = ${space.id} and c.starts_at = ${iso(startsAt)} and c.ends_at is not distinct from ${iso(endsAt)}::timestamptz
+        and c.reason = ${reason} and c.created_at > now() - interval '10 minutes' limit 1`;
+    if (same) return { id: same.id, cancelled: same.after?.cancelled ?? 0, refunded: same.after?.refunded ?? 0, messaged: same.after?.messaged ?? 0 };
     let workOrderId: string | null = null;
     if (input.workOrderNumber !== undefined) {
       const [w] = await tx<{ id: string }[]>`select id from work_order where organization_id = ${o.org} and number = ${input.workOrderNumber}`;
@@ -272,7 +281,7 @@ export async function createClosure(viewerId: string, input: ClosureInput): Prom
     for (const h of hit) {
       const s = byId.get(h.id)!;
       const when = sessionWhen(new Date(s.startsAt), new Date(s.endsAt), o.tz);
-      await tx`update scheduled_session set status = 'cancelled', cancelled_reason = ${reason}, cancelled_by_closure_id = ${c.id} where id = ${s.id}`;
+      await tx`update scheduled_session set status = 'cancelled', cancelled_reason = ${reason}, cancelled_by_closure_id = ${c.id} where id = ${s.id} and status <> 'cancelled'`;
       await tx`delete from locker_assignment where session_id = ${s.id}`;
       const voided = await tx<{ buyer: string | null; cents: number }[]>`update ticket_order set status = 'void', voided_at = now(), voided_by_person_id = ${viewerId}
         where session_id = ${s.id} and status = 'valid' returning buyer_person_id as buyer, total_cents as cents`;
@@ -320,7 +329,7 @@ export async function createClosure(viewerId: string, input: ClosureInput): Prom
       // One message per coach, however many sessions moved.
       for (const [coach, lines] of coachLines) await officeMessage(tx, o.org, coach, lines.join("\n"));
     }
-    await audit(tx, o.org, viewerId, "facility.closure", "closure", c.id, { space: space.name, when, reason });
+    await audit(tx, o.org, viewerId, "facility.closure", "closure", c.id, { space: space.name, when, reason, cancelled: hit.length, refunded, messaged: tell.size });
     return { id: c.id, cancelled: hit.length, refunded, messaged: tell.size };
   });
 }
