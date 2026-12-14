@@ -3,6 +3,7 @@
  * the demo allows (register someone for a program; pay the balance). Nothing here moves real money.
  */
 import { sqlClient as sql } from "@/db/client";
+import { catchUpFor } from "./billing-data";
 
 export type Program = {
   id: string;
@@ -46,7 +47,7 @@ export async function catalog(orgId: string, personId: string) {
     order by o.kind = 'membership', closes, o.name`;
 }
 
-export type RegisterResult = "ok" | "full" | "already" | "who" | "gone" | "closed";
+export type RegisterResult = "ok" | "full" | "already" | "who" | "gone" | "closed" | "paused";
 
 /**
  * Registers `personId` for an offering on behalf of `actorId`: an entitlement, and the fee as a
@@ -55,6 +56,7 @@ export type RegisterResult = "ok" | "full" | "already" | "who" | "gone" | "close
 export async function registerPerson(actorId: string, personId: string, offeringId: string): Promise<RegisterResult> {
   if (!/^[0-9a-f-]{36}$/i.test(offeringId) || !/^[0-9a-f-]{36}$/i.test(personId)) return "gone";
   if (!(await eligiblePeople(actorId)).some((p) => p.id === personId)) return "who";
+  await catchUpFor(actorId);
   return sql.begin(async (tx) => {
     const [o] = await tx<{ id: string; org: string; name: string; capacity: number | null; cents: number; closed: boolean }[]>`
       select o.id, o.organization_id as org, o.name, o.capacity, coalesce(${CLOSES} < to_char(current_date, 'YYYY-MM-DD'), false) as closed,
@@ -67,9 +69,11 @@ export async function registerPerson(actorId: string, personId: string, offering
       from entitlement where offering_id = ${o.id} and ${HOLDS}`;
     if (mine > 0) return "already" as const;
     if (o.capacity !== null && taken >= o.capacity) return "full" as const;
-    const [acct] = await tx<{ id: string }[]>`
-      select ba.id from household_member hm join billing_account ba on ba.household_id = hm.household_id
-      where hm.person_id = ${actorId} order by ba.created_at limit 1`;
+    const [acct] = await tx<{ id: string; standing: string }[]>`
+      select ba.id, ba.standing::text as standing from household_member hm join billing_account ba on ba.household_id = hm.household_id
+      where hm.person_id = ${actorId} order by ba.created_at limit 1 for update of ba`;
+    // The unpaid-balance rule: nothing new goes on a paused account (free sign-ups still work).
+    if (acct && o.cents > 0 && acct.standing === "charging_blocked") return "paused" as const;
     const [e] = await tx<{ id: string }[]>`
       insert into entitlement (organization_id, offering_id, holder_person_id, billing_account_id, status, details)
       values (${o.org}, ${o.id}, ${personId}, ${acct?.id ?? null}, 'active', ${JSON.stringify({ demo: true })}::jsonb) returning id`;
@@ -121,5 +125,6 @@ export async function payBalanceFor(personId: string) {
   const [{ org }] = await sql<{ org: string }[]>`select organization_id as org from billing_account where id = ${account.id}`;
   await sql`insert into payment (organization_id, billing_account_id, amount_cents, method, status, received_at, processor_ref)
     values (${org}, ${account.id}, ${account.balanceCents}, 'card', 'succeeded', now(), 'demo-pay')`;
+  await catchUpFor(personId);
   return account.balanceCents;
 }

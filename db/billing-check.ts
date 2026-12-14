@@ -96,12 +96,127 @@ async function rulesChecks() {
   ok("negative-correction nets on its invoice", Bl.plan(acct({ charges: [ch("2026-11-03", 4000), ch("2026-11-10", -500)] }), TODAY).newInvoices[0]?.totalCents === 3500);
 }
 
+/** Catch-up against the database. Throwaway household, accounts and offerings, cleaned up. */
+async function dataChecks() {
+  const D = await import("../lib/billing-data");
+  const { payBalanceFor, registerPerson } = await import("../lib/commerce");
+  const { listPersonas } = await import("../lib/personas");
+  const { can } = await import("../lib/rbac");
+  const [{ org }] = await sql<{ org: string }[]>`select id org from organization order by created_at limit 1`;
+  const TAG = "Billing Check";
+  const cleanup = async () => {
+    const accts = (await sql<{ id: string }[]>`select id from billing_account where name like ${TAG + "%"}`).map((r) => r.id);
+    const people = (await sql<{ id: string }[]>`select id from person where last_name = ${TAG}`).map((r) => r.id);
+    const offers = (await sql<{ id: string }[]>`select id from offering where name like ${TAG + "%"}`).map((r) => r.id);
+    await sql`delete from message where conversation_id in (select id from conversation where person_id = any(${people}::uuid[]))`;
+    await sql`delete from conversation_read where person_id = any(${people}::uuid[])`;
+    await sql`delete from conversation where person_id = any(${people}::uuid[])`;
+    await sql`delete from billing_notice where billing_account_id = any(${accts}::uuid[])`;
+    await sql`update charge set invoice_id = null where billing_account_id = any(${accts}::uuid[])`;
+    await sql`update payment set invoice_id = null where billing_account_id = any(${accts}::uuid[])`;
+    await sql`delete from invoice where billing_account_id = any(${accts}::uuid[])`;
+    await sql`delete from charge where billing_account_id = any(${accts}::uuid[]) or offering_id = any(${offers}::uuid[])`;
+    await sql`delete from payment where billing_account_id = any(${accts}::uuid[])`;
+    await sql`delete from entitlement where offering_id = any(${offers}::uuid[]) or holder_person_id = any(${people}::uuid[])`;
+    await sql`delete from price where offering_id = any(${offers}::uuid[])`;
+    await sql`delete from offering where id = any(${offers}::uuid[])`;
+    await sql`delete from audit_event where action = 'billing.standing' and after->>'account' like ${TAG + "%"}`;
+    const hh = (await sql<{ id: string }[]>`select household_id id from billing_account where id = any(${accts}::uuid[]) and household_id is not null
+      union select id from household where primary_person_id = any(${people}::uuid[]) or name like ${TAG + "%"}`).map((r) => r.id);
+    const ext = (await sql<{ id: string }[]>`select external_org_id id from billing_account where id = any(${accts}::uuid[]) and external_org_id is not null`).map((r) => r.id);
+    await sql`delete from billing_account where id = any(${accts}::uuid[])`;
+    await sql`delete from household_member where household_id = any(${hh}::uuid[])`;
+    await sql`delete from household where id = any(${hh}::uuid[])`;
+    await sql`delete from external_org where id = any(${ext}::uuid[])`;
+    await sql`delete from person where id = any(${people}::uuid[])`;
+  };
+  await cleanup();
+  try {
+    const [me] = await sql<{ id: string }[]>`insert into person (organization_id, first_name, last_name, date_of_birth) values (${org}, 'Pat', ${TAG}, '1980-01-01') returning id`;
+    const [kid] = await sql<{ id: string }[]>`insert into person (organization_id, first_name, last_name, date_of_birth) values (${org}, 'Kit', ${TAG}, '2015-01-01') returning id`;
+    const [hh] = await sql<{ id: string }[]>`insert into household (organization_id, name, primary_person_id) values (${org}, ${TAG + " household"}, ${me.id}) returning id`;
+    await sql`insert into household_member (organization_id, household_id, person_id, relationship, can_charge) values (${org}, ${hh.id}, ${me.id}, 'adult', true), (${org}, ${hh.id}, ${kid.id}, 'dependent', false)`;
+    const [acct] = await sql<{ id: string }[]>`insert into billing_account (organization_id, household_id, name) values (${org}, ${hh.id}, ${TAG + " house account"}) returning id`;
+    const [ext] = await sql<{ id: string }[]>`insert into external_org (organization_id, name) values (${org}, ${TAG + " school"}) returning id`;
+    const [outside] = await sql<{ id: string }[]>`insert into billing_account (organization_id, external_org_id, name) values (${org}, ${ext.id}, ${TAG + " contract"}) returning id`;
+    const charge = (a: string, daysAgo: number, cents: number, what: string) => sql`insert into charge (organization_id, billing_account_id, description, unit_amount_cents, amount_cents, occurred_at)
+      values (${org}, ${a}, ${what}, ${cents}, ${cents}, now() - make_interval(days => ${daysAgo}))`;
+    await charge(acct.id, 100, 12000, "Pro shop: skates");
+    await charge(acct.id, 5, 600, "Snack bar: hot chocolate");
+    await charge(outside.id, 70, 50000, "Ice: Tuesday 4–5");
+
+    const counts = async () => JSON.stringify((await sql`select
+      (select count(*) from invoice where billing_account_id in (${acct.id}, ${outside.id}))::int i,
+      (select count(*) from billing_notice where billing_account_id in (${acct.id}, ${outside.id}))::int n,
+      (select count(*) from message m join conversation c on c.id = m.conversation_id where c.person_id = ${me.id})::int m`)[0]);
+    await D.catchUp(org);
+    const first = await counts();
+    const linked = await sql<{ n: number; twice: number }[]>`select count(*) filter (where invoice_id is null and occurred_at < date_trunc('month', now()))::int n, 0 as twice from charge where billing_account_id = ${acct.id}`;
+    ok("every charge before this month's billing day is on an invoice", linked[0].n === 0);
+    await D.catchUp(org);
+    ok("idempotent: a second catch-up adds nothing", (await counts()) === first, `${first} vs ${await counts()}`);
+    await Promise.all([D.catchUp(org), D.catchUp(org)]);
+    ok("concurrent: two at once add nothing", (await counts()) === first);
+
+    const [st] = await sql<{ s: string; o: string }[]>`select standing::text s, (select standing::text from billing_account where id = ${outside.id}) o from billing_account where id = ${acct.id}`;
+    ok("a 100-day charge pauses charging", st.s === "charging_blocked", st.s);
+    ok("no-recipient: the outside org's account is billed and reminded", st.o === "reminded" && (await sql`select 1 from invoice where billing_account_id = ${outside.id}`).length > 0, st.o);
+    const msgs = await sql<{ body: string; at: Date }[]>`select m.body, m.created_at at from message m join conversation c on c.id = m.conversation_id where c.person_id = ${me.id} order by m.created_at`;
+    ok("reminders are back-dated in the office thread", msgs.filter((m) => m.body.startsWith("Your house account has")).length >= 2 && new Date(msgs[0].at).getTime() < Date.now() - 20 * 86400000, `${msgs.length}`);
+    ok("one pause message", msgs.filter((m) => m.body.startsWith("Charging to your house account is paused")).length === 1);
+    const [{ kidMsgs }] = await sql<{ kidMsgs: number }[]>`select count(*)::int "kidMsgs" from conversation where person_id = ${kid.id}`;
+    ok("the child who can't charge gets nothing", kidMsgs === 0);
+    const [{ audits }] = await sql<{ audits: number }[]>`select count(*)::int audits from audit_event where action = 'billing.standing' and after->>'account' = ${TAG + " house account"}`;
+    ok("the standing change is logged", audits >= 1);
+
+    const view = await D.accountBilling(me.id);
+    ok("accountBilling: paused with a reason", view?.standing === "charging_blocked" && view.reason.includes("still unpaid after half a season") && view.lastReminder !== null && view.invoices.length >= 1, JSON.stringify(view && { s: view.standing, r: view.reason }));
+    const inv = view!.invoices[0];
+    const detail = await D.invoiceFor(me.id, inv.number);
+    ok("invoiceFor: lines and total", detail !== null && detail.lines.length >= 1 && detail.invoice.totalCents === inv.totalCents);
+    const { personas } = await listPersonas();
+    const stranger = personas.find((p) => p.personId)!.personId!;
+    ok("invoiceFor: another household's invoice is refused", (await D.invoiceFor(stranger, inv.number)) === null);
+
+    const [paid] = await sql<{ id: string }[]>`insert into offering (organization_id, kind, name, details) values (${org}, 'program_registration', ${TAG + " clinic"}, '{"demo": true, "closesDays": 10}'::jsonb) returning id`;
+    await sql`insert into price (organization_id, offering_id, label, amount_cents) values (${org}, ${paid.id}, 'Season', 5000)`;
+    const [free] = await sql<{ id: string }[]>`insert into offering (organization_id, kind, name, details) values (${org}, 'program_registration', ${TAG + " open house"}, '{"demo": true, "closesDays": 10}'::jsonb) returning id`;
+    await sql`insert into price (organization_id, offering_id, label, amount_cents) values (${org}, ${free.id}, 'Free', 0)`;
+    ok("registering for a paid program while paused is refused", (await registerPerson(me.id, me.id, paid.id)) === "paused");
+    ok("a free one still works", (await registerPerson(me.id, me.id, free.id)) === "ok");
+
+    await payBalanceFor(me.id);
+    const after = await D.accountBilling(me.id);
+    ok("pay-restores: good standing straight away", after?.standing === "good" && after.invoices.every((i) => i.status === "paid"), JSON.stringify(after?.invoices.map((i) => i.status)));
+    const [{ future }] = await sql<{ future: number }[]>`select count(*)::int future from billing_notice where billing_account_id = ${acct.id} and day > current_date`;
+    ok("pay-restores: no notice dated after today", future === 0);
+    ok("registering works again", (await registerPerson(me.id, me.id, paid.id)) === "ok");
+
+    const admin = (await sql<{ admin: string }[]>`select ra.person_id admin from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+      where rt.key = 'club_admin' and ra.scope_group_id is null limit 1`)[0].admin;
+    let other: string | null = null;
+    for (const p of personas) if (p.personId && !(await can(p.personId, "accounts.view"))) { other = p.personId; break; }
+    ok("aging: null without See house accounts", other !== null && (await D.aging(other)) === null);
+    const ag = await D.aging(admin);
+    const row = ag?.rows.find((r) => r.account === TAG + " contract");
+    ok("aging: the outside org's 70-day charge is past due", row !== undefined && row.balanceCents === 50000 && row.d31_60 + row.d1_30 + row.d61_90 === 50000, JSON.stringify(row));
+
+    ok("halfOf: in season", D.halfOf([{ startsOn: "2026-10-01", endsOn: "2027-03-31" }], "2026-12-14") === 91);
+    ok("halfOf: summer uses the latest season", D.halfOf([{ startsOn: "2026-10-01", endsOn: "2027-03-31" }, { startsOn: "2025-10-01", endsOn: "2026-03-31" }], "2027-07-10") === 91);
+    ok("halfOf: a short spring season", D.halfOf([{ startsOn: "2027-04-01", endsOn: "2027-06-30" }], "2027-05-01") === 45);
+    ok("halfOf: no seasons", D.halfOf([], "2026-12-14") === 91);
+  } finally {
+    await cleanup();
+  }
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("schema")) await schemaChecks();
   if (run("rules")) await rulesChecks();
+  if (run("data")) await dataChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

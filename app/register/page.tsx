@@ -15,6 +15,7 @@ const ERRORS: Record<string, string> = {
   who: "You can only register people in your own household.",
   gone: "That program isn't open for registration any more.",
   closed: "Registration for that program has closed.",
+  paused: "Your house account is paused until the balance is paid. Pay it on the Account tab, then register.",
 };
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ done?: string; who?: string; error?: string }> }) {

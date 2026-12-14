@@ -56,7 +56,7 @@ const byTime = (a: BillCharge, b: BillCharge) => a.day.localeCompare(b.day) || a
 const byIssue = (a: BillInvoice, b: BillInvoice) => a.issuedOn.localeCompare(b.issuedOn) || a.number.localeCompare(b.number);
 
 /** Paid amount per invoice, oldest first, from a total paid. */
-function allocate(invoices: BillInvoice[], paid: number) {
+export function allocate(invoices: BillInvoice[], paid: number) {
   let left = paid;
   return invoices.map((i) => {
     const owed = Math.max(0, i.totalCents);
@@ -75,17 +75,22 @@ function overdueOn(a: Ctx, day: string) {
   return allocate(issued, paidBy(a, day)).filter((x) => x.invoice.dueOn < day && x.leftCents > 0);
 }
 
-/** The oldest charge payments haven't covered by `day`, if any. */
-function oldestUnpaid(a: AccountIn, day: string): BillCharge | null {
+/** Charges payments haven't covered by `day`, oldest first, with what's left on each. */
+export function unpaidCharges(a: Pick<AccountIn, "charges" | "payments">, day: string): { charge: BillCharge; leftCents: number }[] {
   const charges = a.charges.filter((c) => c.day <= day).sort(byTime);
-  let covered = paidBy(a, day) + charges.filter((c) => c.cents < 0).reduce((s, c) => s - c.cents, 0);
+  let covered = a.payments.filter((p) => p.day <= day).reduce((s, p) => s + p.cents, 0) + charges.filter((c) => c.cents < 0).reduce((s, c) => s - c.cents, 0);
+  const out: { charge: BillCharge; leftCents: number }[] = [];
   for (const c of charges) {
     if (c.cents <= 0) continue;
-    if (covered >= c.cents) { covered -= c.cents; continue; }
-    return c;
+    const take = Math.min(covered, c.cents);
+    covered -= take;
+    if (take < c.cents) out.push({ charge: c, leftCents: c.cents - take });
   }
-  return null;
+  return out;
 }
+
+/** The oldest charge payments haven't covered by `day`, if any. */
+export const oldestUnpaid = (a: Pick<AccountIn, "charges" | "payments">, day: string): BillCharge | null => unpaidCharges(a, day)[0]?.charge ?? null;
 
 export function standingOn(a: Ctx, day: string): "good" | "reminded" | "charging_blocked" {
   const unpaid = oldestUnpaid(a, day);
