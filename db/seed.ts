@@ -11,6 +11,7 @@ import { createClubBase, resetDatabase } from "./base";
 import { db, sqlClient } from "./client";
 import * as s from "./schema";
 import { ensureDefaultRoles } from "../lib/roles-defaults";
+import { ensureForms } from "../lib/forms";
 
 const WEEK = "2026-12-14"; // Monday of the demo week (America/New_York, EST = -05:00)
 const at = (day: string, time: string) => new Date(`${day}T${time}:00-05:00`);
@@ -111,6 +112,7 @@ async function main() {
   ]);
   // Permissions for the default roles, and a Club admin (lib/roles-defaults.ts).
   await ensureDefaultRoles(o.organizationId);
+  await ensureForms(o.organizationId);
 
   const [pennCharter] = await db.insert(s.externalOrg).values({ ...o, name: "Penn Charter Hockey", kinds: ["ice_renter"] }).returning();
   const [snackVendor] = await db.insert(s.externalOrg).values({ ...o, name: "Hot Stove Concessions", kinds: ["vendor"] }).returning();

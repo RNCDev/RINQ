@@ -8,7 +8,8 @@
  * Closing dates are stored as days from today (details.closesDays), so the demo never goes stale.
  *
  * It also undoes role edits made on Club › Roles (see resetRoles) and clears the change log,
- * and replaces every message with a few from the "Club office" (see seedMessages).
+ * replaces every message with a few from the "Club office" (see seedMessages), and puts the
+ * forms back to version 1 with demo signatures for most players (see seedForms).
  *
  * Run by `pnpm db:demo` (db/demo-commerce.ts) and by "Reset the demo" on the log-in page.
  * Only rinq_dev, or a database named in RINQ_DEMO_DB_OK, may be loaded.
@@ -19,6 +20,7 @@ import { listPersonas } from "./personas";
 import { ensureDefaultRoles } from "./roles-defaults";
 import { myConversations } from "./messages";
 import { groupsHeldOn } from "./rbac";
+import { currentSeason, ensureForms } from "./forms";
 
 const DEMO = " (demo)";
 
@@ -132,9 +134,15 @@ export async function loadDemo() {
     await tx`delete from conversation_read`;
     await tx`delete from message`;
     await tx`delete from conversation`;
+    await tx`delete from form_signature`;
+    await tx`delete from emergency_contact`;
+    await tx`delete from medical_record`;
+    await tx`delete from form_version`;
+    await tx`delete from form_document`;
   });
   for (const { id } of await sql<{ id: string }[]>`select id from organization`) await ensureDefaultRoles(id);
   await seedMessages(ids);
+  await seedForms(ids);
 
   const [c] = await sql<{ o: number; e: number; ch: number }[]>`
     select (select count(*)::int from offering where details->>'demo' = 'true') o,
@@ -206,5 +214,46 @@ async function seedMessages(personIds: string[]) {
       done.add(team.id);
       await post(team.id, `Welcome to the ${team.title} chat. Ice times are on the Calendar; post here if you can't make one.`, { announce: true, ago: "1 day" });
     }
+  }
+}
+
+/**
+ * Version 1 of each form, and demo signatures (no signer, marked demo) on the waiver, code of
+ * conduct and medical review for about 85% of rostered players, picked by a hash of their id so
+ * the same players are left over after every reset; every group of 10 or more keeps at least one. Nothing for the personas' households, so
+ * each persona sees what to sign. No medical details or contacts: those would be made up about
+ * real people.
+ */
+async function seedForms(personIds: string[]) {
+  for (const { id: org } of await sql<{ id: string }[]>`select id from organization`) {
+    await ensureForms(org);
+    const season = await currentSeason(org);
+    if (!season) continue;
+    await sql`
+      with family as (
+        select unnest(${personIds}::uuid[]) id
+        union select minor_person_id from guardianship where guardian_person_id = any(${personIds}::uuid[])
+        union select hm2.person_id from household_member hm join household_member hm2 on hm2.household_id = hm.household_id where hm.person_id = any(${personIds}::uuid[])
+      ), ranked as (
+        select gm.person_id id, count(*) over (partition by gm.group_id) n,
+          row_number() over (partition by gm.group_id order by md5(gm.person_id::text)) r
+        from group_member gm join person_group pg on pg.id = gm.group_id
+        where pg.organization_id = ${org} and pg.kind::text in ('team', 'program', 'level') and (gm.ends_on is null or gm.ends_on >= current_date)
+      ), left_out as (
+        -- every group of 10 or more keeps at least one player who still owes forms, so each roster shows the flag
+        select id from ranked where n >= 10 and r = 1
+      ), asked as (
+        select distinct gm.person_id id from group_member gm join person_group pg on pg.id = gm.group_id
+        where pg.organization_id = ${org} and pg.kind::text in ('team', 'program', 'level') and (gm.ends_on is null or gm.ends_on >= current_date)
+          and gm.person_id not in (select id from family where id is not null)
+          and get_byte(decode(md5(gm.person_id::text), 'hex'), 0) < 218
+          and gm.person_id not in (select id from left_out)
+      )
+      insert into form_signature (organization_id, version_id, subject_person_id, signer_person_id, season_id, signed_name, demo, signed_at)
+      select ${org}, v.id, a.id, null, ${season.id}, 'Demo signature', true,
+        greatest(s.starts_on::timestamptz, now() - make_interval(days => get_byte(decode(md5(a.id::text), 'hex'), 1) % 60))
+      from asked a cross join form_document d join form_version v on v.document_id = d.id and v.version = 1
+      join season s on s.id = ${season.id}
+      where d.organization_id = ${org} and d.kind::text in ('waiver', 'conduct', 'medical')`;
   }
 }

@@ -183,12 +183,68 @@ async function describeChecks() {
   ok("sharing off", describe({ action: "medical.share", before: { name: "Sam Test", share: true }, after: { name: "Sam Test", share: false } }) === "stopped sharing Sam Test's medical details with coaches");
 }
 
+/** loadDemo() seeds version 1 of each document and demo signatures, never medical details, and resets to that state. */
+async function resetChecks() {
+  const F = await import("../lib/forms");
+  const { loadDemo } = await import("../lib/demo-data");
+  const { listPersonas } = await import("../lib/personas");
+  const ids = (await listPersonas()).personas.map((p) => p.personId).filter((x): x is string => Boolean(x));
+  const family = sql`select unnest(${ids}::uuid[]) union select minor_person_id from guardianship where guardian_person_id = any(${ids}::uuid[])
+    union select hm2.person_id from household_member hm join household_member hm2 on hm2.household_id = hm.household_id where hm.person_id = any(${ids}::uuid[])`;
+  const counts = async () => JSON.stringify(await sql`select (select count(*)::int from form_document) d, (select count(*)::int from form_version) v,
+    (select count(*)::int from form_signature) s, (select count(*)::int from form_signature where demo) demo,
+    (select count(*)::int from medical_record) m, (select count(*)::int from emergency_contact) c`);
+  await loadDemo();
+  const [docs] = await sql<{ orgs: number; d: number; v: number; sample: number }[]>`select (select count(*)::int from organization) orgs,
+    (select count(*)::int from form_document) d, (select count(*)::int from form_version where version = 1) v,
+    (select count(*)::int from form_version where body like ${`${F.SAMPLE_LINE}%`}) sample`;
+  ok("version 1 of all four documents per club, each with the sample line", docs.d === 4 * docs.orgs && docs.v === docs.d && docs.sample === docs.d, JSON.stringify(docs));
+  const [share] = await sql<{ asked: number; done: number }[]>`
+    with asked as (select distinct gm.person_id id from group_member gm join person_group pg on pg.id = gm.group_id
+      where pg.kind::text in ('team', 'program', 'level') and (gm.ends_on is null or gm.ends_on >= current_date))
+    select (select count(*)::int from asked) asked,
+      (select count(*)::int from asked a where (select count(distinct v.document_id) from form_signature f join form_version v on v.id = f.version_id
+        where f.subject_person_id = a.id and f.demo) = 3) done`;
+  const pct = share.done / share.asked;
+  ok("about 85% of asked players have demo signatures on all three", pct > 0.75 && pct < 0.92, `${share.done}/${share.asked}`);
+  const [fam] = await sql<{ n: number }[]>`select count(*)::int n from form_signature where subject_person_id in (${family})`;
+  ok("nothing is seeded for the personas' households", fam.n === 0, String(fam.n));
+  const [med] = await sql<{ n: number }[]>`select (select count(*)::int from medical_record) + (select count(*)::int from emergency_contact) n`;
+  ok("no medical details or contacts are seeded", med.n === 0);
+  const [bad] = await sql<{ n: number }[]>`select count(*)::int n from form_signature where demo and (signer_person_id is not null or version_id not in (select id from form_version where version = 1))`;
+  ok("demo signatures have no signer", bad.n === 0);
+  const [bare] = await sql<{ n: number }[]>`
+    select count(*)::int n from person_group pg where pg.kind::text in ('team', 'program', 'level')
+      and (select count(*) from group_member gm where gm.group_id = pg.id and (gm.ends_on is null or gm.ends_on >= current_date)) >= 10
+      and not exists (select 1 from group_member gm where gm.group_id = pg.id and (gm.ends_on is null or gm.ends_on >= current_date)
+        and (select count(distinct v.document_id) from form_signature f join form_version v on v.id = f.version_id where f.subject_person_id = gm.person_id) < 3)`;
+  ok("every group of 10 or more has someone who still owes forms", bare.n === 0, String(bare.n));
+  const before = await counts();
+  const same = await counts();
+  await loadDemo();
+  ok("the seed is stable across resets", (await counts()) === same);
+
+  // Change things, then reset.
+  const [{ admin }] = await sql<{ admin: string }[]>`select ra.person_id admin from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+    where rt.key = 'club_admin' and ra.scope_group_id is null and (ra.ends_on is null or ra.ends_on >= current_date) limit 1`;
+  const [pair] = await sql<{ g: string; k: string }[]>`select guardian_person_id g, minor_person_id k from guardianship where guardian_person_id = any(${ids}::uuid[]) and ended_at is null and can_sign_waivers and can_view_medical limit 1`;
+  if (pair) {
+    await F.sign(pair.g, pair.k, "waiver", { signedName: "Reset Check" });
+    await F.saveMedical(pair.g, pair.k, { allergies: "Reset check", conditions: "", medications: "", doctorName: "", doctorPhone: "", contacts: [{ name: "Reset Check", relationship: "", phone: "1" }] });
+  }
+  await F.publish(admin, "waiver", "Reset check version", true);
+  ok("changes were made", (await counts()) !== before);
+  await loadDemo();
+  ok("loadDemo resets forms", (await counts()) === before, `${before} vs ${await counts()}`);
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("rules")) await rulesChecks();
   if (run("describe")) await describeChecks();
+  if (run("reset")) await resetChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

@@ -15,6 +15,7 @@ import { generateSampleSchedule } from "./sample-schedule";
 import { db, sqlClient } from "./client";
 import * as s from "./schema";
 import { ensureDefaultRoles } from "../lib/roles-defaults";
+import { ensureForms } from "../lib/forms";
 
 const DIR = "data/private";
 const TODAY = new Date("2026-12-12");
@@ -348,6 +349,7 @@ async function main() {
   }
   // Permissions for the default roles, and a Club admin (lib/roles-defaults.ts).
   await ensureDefaultRoles(o.organizationId);
+  await ensureForms(o.organizationId);
 
   const [{ n: hh }] = await sqlClient<{ n: number }[]>`select count(*)::int as n from household`;
   console.log(`Imported into ${dbName}:`);
