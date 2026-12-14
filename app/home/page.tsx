@@ -10,6 +10,8 @@ import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { toggleSignup } from "../schedule/actions";
 import { Avatar, countdown, Insight, PageHead, usd } from "../ui";
+import { myForms, owing } from "@/lib/forms";
+import { STATUS } from "../account/forms/labels";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +30,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
     scheduledTeams(me.organizationId, me.id), can(me.id, "club.view"), can(me.id, "roles.manage"),
   ]);
   const officeReply = (await myConversations(me.id)).find((c) => c.kind === "office" && c.unread > 0);
+  const forms = await myForms(me.id);
+  const owesForms = forms.season ? forms.people.filter((p) => p.asked && p.status !== "done" && (p.id === me.id ? p.canSign : p.canSign || p.canEditMedical)) : [];
+  const teamOwing = (await Promise.all(managed.map(async (t) => ({ ...t, owe: await owing([t.teamId]) })))).filter((t) => t.owe > 0).sort((a, b) => b.owe - a.owe);
   const hasIce = new Set(iced.map((t) => t.id));
   const teamLink = (id: string, name: string) => hasIce.has(id)
     ? <Link href={`/schedule?view=team&team=${id}`}>{name}</Link>
@@ -99,6 +104,22 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
             {officeReply && (
               <Insight tone="info" icon="users" eyebrow="Messages" title="The club office wrote to you"
                 text={officeReply.last ?? ""} action={<Link className="rq-btn" href={`/messages/${officeReply.id}`}>Read it</Link>} />
+            )}
+            {owesForms.length > 0 && (() => {
+              const p = owesForms[0];
+              const who = p.id === me.id ? "you" : p.name.split(" ")[0];
+              const title = p.status === "waiver" ? `Sign the waiver for ${who}` : `Your forms for ${forms.season!.name}`;
+              return (
+                <Insight tone="warn" icon="shield" eyebrow="Forms" title={title}
+                  text={`${owesForms.map((x) => `${x.id === me.id ? "You" : x.name.split(" ")[0]}: ${STATUS[x.status].text.toLowerCase()}`).join(" · ")}. Coaches see who still owes forms; registering isn't blocked.`}
+                  action={<Link className="rq-btn" href="/account/forms">Open forms</Link>} />
+              );
+            })()}
+            {teamOwing.length > 0 && (
+              <Insight tone="warn" icon="shield" eyebrow="Forms"
+                title={`${teamOwing[0].owe} ${teamOwing[0].owe === 1 ? "player" : "players"} on ${teamOwing[0].team} still owe forms`}
+                text="Waiver, code of conduct or medical review for this season. Their families see it on Home."
+                action={<Link className="rq-btn" href={`/teams?team=${teamOwing[0].teamId}`}>See the roster</Link>} />
             )}
             {next && (
               <Insight tone="ok" icon="clock"

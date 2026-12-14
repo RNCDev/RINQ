@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { accountDetail } from "@/lib/commerce";
+import { myForms } from "@/lib/forms";
+import { STATUS } from "./forms/labels";
 import { organizationName } from "@/lib/queries";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
@@ -15,7 +17,7 @@ const when = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "shor
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ paid?: string }> }) {
   const me = await requirePerson();
   const { paid } = await searchParams;
-  const [org, { account, lines, members }] = await Promise.all([organizationName(me.organizationId), accountDetail(me.id)]);
+  const [org, { account, lines, members }, forms] = await Promise.all([organizationName(me.organizationId), accountDetail(me.id), myForms(me.id)]);
   const paidCents = Number(paid) || 0;
 
   return (
@@ -32,7 +34,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         )}
 
         {!account ? (
-          <div className="rq-card"><span className="empty">No house account yet. The front desk sets one up when your household joins.</span></div>
+          <div className="split">
+            <div className="rq-card"><span className="empty">No house account yet. The front desk sets one up when your household joins.</span></div>
+            <aside className="section"><FormsCard forms={forms} /></aside>
+          </div>
         ) : (
           <div className="split">
             <section className="section" aria-labelledby="activity">
@@ -69,6 +74,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                   </>
                 ) : <span className="small muted">Nothing due. Thanks!</span>}
               </form>
+              <FormsCard forms={forms} />
               <div className="rq-card">
                 <span className="rq-label">Household</span>
                 {members.map((m) => (
@@ -85,5 +91,20 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         )}
       </main>
     </>
+  );
+}
+
+function FormsCard({ forms }: { forms: Awaited<ReturnType<typeof myForms>> }) {
+  return (
+    <div className="rq-card">
+      <span className="rq-label">{`Forms${forms.season ? ` · ${forms.season.name}` : ""}`}</span>
+      {forms.people.map((p) => (
+        <div key={p.id} className="row">
+          <span className="grow">{p.name}</span>
+          {p.asked ? <span className={`rq-badge ${STATUS[p.status].badge}`}>{STATUS[p.status].text}</span> : <span className="small muted">Not on a roster</span>}
+        </div>
+      ))}
+      <Link className="small" href="/account/forms">Waivers and medical forms →</Link>
+    </div>
   );
 }
