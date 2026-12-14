@@ -11,6 +11,8 @@ import { AppBar } from "../AppBar";
 import { toggleSignup } from "../schedule/actions";
 import { Avatar, countdown, Insight, PageHead, usd } from "../ui";
 import { myForms, owing } from "@/lib/forms";
+import { myAnswers } from "@/lib/rsvp";
+import { AnswerForm, ANSWER_TEXT } from "../schedule/Answers";
 import { STATUS } from "../account/forms/labels";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +33,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   ]);
   const officeReply = (await myConversations(me.id)).find((c) => c.kind === "office" && c.unread > 0);
   const forms = await myForms(me.id);
+  // The next team session in a week that someone in the household still has to answer.
+  const ask = (await myAnswers(me.id, 7)).filter((s) => !s.past).map((s) => ({ s, p: s.people.find((x) => x.answer === null) })).find((x) => x.p);
   const owesForms = forms.season ? forms.people.filter((p) => p.asked && p.status !== "done" && (p.id === me.id ? p.canSign : p.canSign || p.canEditMedical)) : [];
   const teamOwing = (await Promise.all(managed.map(async (t) => ({ ...t, owe: await owing([t.teamId]) })))).filter((t) => t.owe > 0).sort((a, b) => b.owe - a.owe);
   const hasIce = new Set(iced.map((t) => t.id));
@@ -104,6 +108,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
             {officeReply && (
               <Insight tone="info" icon="users" eyebrow="Messages" title="The club office wrote to you"
                 text={officeReply.last ?? ""} action={<Link className="rq-btn" href={`/messages/${officeReply.id}`}>Read it</Link>} />
+            )}
+            {ask && (
+              <Insight tone="info" icon="users" eyebrow={`${relativeDay(ask.s.day, today)} · ${clock(ask.s.startMin)}`}
+                title={`Are you coming? ${ask.p!.id === me.id ? "You" : ask.p!.name.split(" ")[0]}, ${shortTitle(ask.s.title)}`}
+                text={`${ask.s.space}. Your coach sees the answer${ask.s.people.length > 1 ? `; ${ask.s.people.filter((x) => x.answer).map((x) => `${x.name.split(" ")[0]}: ${ANSWER_TEXT[x.answer!]}`).join(", ") || "nobody else has answered yet"}` : ""}.`}
+                action={<AnswerForm sessionId={ask.s.id} personId={ask.p!.id} current={null} note={null} back="/home" compact />} />
             )}
             {owesForms.length > 0 && (() => {
               const p = owesForms.find((x) => x.id !== me.id) ?? owesForms[0];

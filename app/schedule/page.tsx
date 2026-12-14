@@ -7,10 +7,12 @@ import { AppBar } from "../AppBar";
 import { Avatar, countdown, Icon, Insight, PageHead } from "../ui";
 import { toggleSignup } from "./actions";
 import { TeamPicker } from "./TeamPicker";
+import { Answers, RSVP_ERRORS } from "./Answers";
+import { myAnswers } from "@/lib/rsvp";
 
 export const dynamic = "force-dynamic";
 
-type Search = { view?: string; week?: string; team?: string };
+type Search = { view?: string; week?: string; team?: string; rsvp?: string | string[] };
 type View = "my" | "team" | "rink";
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -31,11 +33,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const team = view === "team" ? (q.team ? pickedTeam ?? null : teams.find((t) => t.mine) ?? teams[0] ?? null) : null;
   const noIceTeam = view === "team" && !team;
 
-  const [sessions, blocks, upcoming] = await Promise.all([
+  const [sessions, blocks, upcoming, answers] = await Promise.all([
     view === "my" ? mySessions(me.id, me.organizationId, monday, 7) : noIceTeam ? Promise.resolve([] as CalSession[]) : teamWeek(me.organizationId, monday, view === "rink" ? null : team!.id),
     team ? teamBlocks(team.id) : Promise.resolve([]),
     view === "my" ? mySessions(me.id, me.organizationId, today, 8) : Promise.resolve([] as CalSession[]),
+    view === "my" ? myAnswers(me.id, 7) : Promise.resolve([]),
   ]);
+  const rsvpError = typeof q.rsvp === "string" && Object.hasOwn(RSVP_ERRORS, q.rsvp) ? RSVP_ERRORS[q.rsvp] : null;
 
   const href = (o: { view?: View; week?: string; team?: string }) => {
     const v = o.view ?? view;
@@ -199,6 +203,18 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               })}
             </section>
           </>
+        )}
+
+        {view === "my" && (answers.length > 0 || rsvpError) && (
+          <section className="section" aria-labelledby="coming" id="coming">
+            <div className="section__head">
+              <h2 id="coming" className="section__title">Are you coming?</h2>
+              <span className="small muted">Practices and games in the next week. Your coach sees your answers.</span>
+            </div>
+            {rsvpError && <p className="formerror" role="alert">{rsvpError}</p>}
+            <Answers sessions={answers} back={`/schedule?view=my&week=${monday}`}
+              label={(s) => `${relativeDay(s.day, today)} · ${clock(s.startMin)} · ${shortTitle(s.title)} · ${s.space}`} />
+          </section>
         )}
 
         {openIce.length > 0 && (

@@ -251,3 +251,12 @@ tr.is-past td { opacity: 0.5; }
 .forms__sample { font-weight: 600; color: var(--warn-ink); }
 .forms__contact { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2); }
 @media (max-width: 640px) { .forms__contact { grid-template-columns: 1fr; } }
+
+/* RSVP */
+.rsvp { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.rsvp__session { gap: var(--space-2); }
+.rsvp__person { display: grid; grid-template-columns: 6rem 1fr; gap: var(--space-2); align-items: start; }
+.rsvp__who { font-weight: 600; padding-top: 6px; }
+.rsvp__form { display: grid; gap: var(--space-2); }
+.rsvp__buttons { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.rsvp__note { font-size: 0.875rem; }
