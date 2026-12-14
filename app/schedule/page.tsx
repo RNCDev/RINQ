@@ -16,6 +16,11 @@ export const dynamic = "force-dynamic";
 type Search = { view?: string; week?: string; team?: string; rsvp?: string | string[] };
 type View = "my" | "team" | "rink";
 
+
+/** The minimum is what a shared skate needs to run, not a cap: "3 of 10 needed" until it is met, then "17 signed up". */
+const signupText = (s: { signups: number; minSignups: number }) =>
+  s.signups < s.minSignups ? `${s.signups} of ${s.minSignups} needed` : `${s.signups} signed up`;
+
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await requirePerson();
   // Locker rooms for the next two weeks (idempotent; usually nothing to do).
@@ -232,9 +237,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                 const short = Math.max(0, s.minSignups - s.signups);
                 return (
                   <div key={s.id} className="rq-card openice__card">
-                    <span className="rq-ring-wrap" role="img" aria-label={`${s.signups} of ${s.minSignups} signed up`}>
+                    <span className="rq-ring-wrap" role="img" aria-label={signupText(s)}>
                       <span className="rq-ring" style={{ ["--value" as string]: pct }} />
-                      <span className="rq-ring__count">{s.signups}/{s.minSignups}</span>
+                      <span className="rq-ring__count">{s.signups < s.minSignups ? `${s.signups}/${s.minSignups}` : s.signups}</span>
                     </span>
                     <div className="grow">
                       <strong>{shortTitle(s.title)}</strong>
@@ -330,7 +335,7 @@ function Event({ s, today, nowMin, label, note }: { s: CalSession; today: string
       {shared && s.status !== "cancelled" && (
         <>
           <div className="ev__bar"><span style={{ width: `${Math.min(100, (s.signups / Math.max(1, s.minSignups)) * 100)}%` }} /></div>
-          <div className="ev__meta">{s.signups} of {s.minSignups}{s.hosts < s.minHosts ? " · no host" : ""}{s.status === "tentative" && !s.past ? " · tentative" : ""}</div>
+          <div className="ev__meta">{signupText(s)}{s.hosts < s.minHosts ? " · no host" : ""}{s.status === "tentative" && !s.past ? " · tentative" : ""}</div>
         </>
       )}
     </article>

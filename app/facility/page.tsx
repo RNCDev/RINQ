@@ -8,6 +8,7 @@ import { Insight, PageHead } from "../ui";
 import { closeAction, endClosureAction, lockerAction, readingAction, reportAction } from "./actions";
 import { FloorPlan } from "./FloorPlan";
 import { WO_STATUS } from "./labels";
+import { CloseConfirm } from "./CloseConfirm";
 
 export const dynamic = "force-dynamic";
 
@@ -191,7 +192,7 @@ function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: str
                 <select className="rq-input" name="workOrder"><option value="">None</option>{p.workOrders.map((w) => <option key={w.number} value={w.number}>{`#${w.number} ${w.title}`}</option>)}</select></label>
             )}
             <span className="small muted">Sessions here are cancelled{p.parts.length ? " (closing a half also cancels whole-rink sessions)" : ""}. Ticket holders are refunded and everyone affected gets one message. Until further notice cancels everything until you reopen.</span>
-            <button className="rq-btn rq-btn--primary" type="submit">Close it</button>
+            <CloseConfirm />
           </form>
         )}
       </aside>

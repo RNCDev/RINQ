@@ -230,6 +230,35 @@ export async function clubZone(personId: string): Promise<string | null> {
 export type ClosureInput = { spaceId: string; startsAt: Date; endsAt: Date | null; reason: string; workOrderNumber?: number };
 
 /**
+ * What a closure would do, without doing it: the sessions it would cancel (soonest first) and how many ticket
+ * orders it would refund. Reads only; the same rules as createClosure.
+ */
+export async function previewClosure(viewerId: string, input: Omit<ClosureInput, "reason" | "workOrderNumber">):
+  Promise<{ space: string; sessions: { title: string; when: string }[]; tickets: number } | "notfound" | "invalid"> {
+  if (!isId(viewerId) || !(await can(viewerId, "facility.manage"))) return "notfound";
+  const o = await orgOf(viewerId);
+  if (!o || !isId(input.spaceId)) return "notfound";
+  const startsAt = new Date(input.startsAt), endsAt = input.endsAt ? new Date(input.endsAt) : null;
+  if (isNaN(startsAt.getTime()) || (endsAt && (isNaN(endsAt.getTime()) || endsAt <= startsAt))) return "invalid";
+  const spaces = await loadSpaces(sql, o.org);
+  const space = spaces.find((s) => s.id === input.spaceId);
+  if (!space) return "notfound";
+  const now = new Date();
+  const candidates = await sql<{ id: string; spaceId: string; startsAt: Date; endsAt: Date; status: string; title: string }[]>`
+    select id, space_id as "spaceId", starts_at as "startsAt", ends_at as "endsAt", status::text as status, title
+    from scheduled_session where organization_id = ${o.org} and status <> 'cancelled' and ends_at > ${iso(now)} and ends_at > ${iso(startsAt)}
+      and (${iso(endsAt)}::timestamptz is null or starts_at < ${iso(endsAt)})`;
+  const hit = affected(spaces, candidates.map((s) => ({ ...s, startsAt: new Date(s.startsAt), endsAt: new Date(s.endsAt), groups: [] })), { spaceId: space.id, startsAt, endsAt }, now)
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  const ids = hit.map((s) => s.id);
+  const [{ n }] = ids.length
+    ? await sql<{ n: number }[]>`select count(*)::int n from ticket_order where session_id = any(${ids}::uuid[]) and status = 'valid'`
+    : [{ n: 0 }];
+  const title = new Map(candidates.map((s) => [s.id, s.title]));
+  return { space: space.name, sessions: hit.map((s) => ({ title: title.get(s.id) ?? "", when: sessionWhen(s.startsAt, s.endsAt, o.tz) })), tickets: n };
+}
+
+/**
  * Closes a space: in one transaction, cancels the sessions it covers (with the reason), voids their unused
  * tickets (a void is a refund), frees their locker rooms, moves locker room assignments off a closed locker
  * room, and sends each person affected one Club office message.

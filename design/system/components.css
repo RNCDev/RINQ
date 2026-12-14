@@ -12,6 +12,10 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .rq-btn--primary { background: var(--aurora); border-color: var(--aurora); color: var(--on-aurora); }
 .rq-btn--primary:hover { background: var(--aurora); box-shadow: inset 0 0 0 999px rgba(4,19,12,0.08); }
+.rq-btn--danger { background: var(--bad-ink); border-color: var(--bad-ink); color: #FFFFFF; }
+.rq-btn--danger:hover { background: var(--bad-ink); box-shadow: inset 0 0 0 999px rgba(0,0,0,0.12); }
+.rq-btn--danger-outline { border-color: var(--bad-ink); color: var(--bad-ink); }
+.rq-btn--danger-outline:hover { background: var(--bad-tint); }
 .rq-btn--quiet { border-color: transparent; background: transparent; color: var(--link); padding: 0 var(--space-3); }
 .rq-btn--sm { min-height: var(--control-h-sm); padding: 0 var(--space-4); font-size: 13px; }
 .rq-btn[disabled] { opacity: 0.45; cursor: not-allowed; }

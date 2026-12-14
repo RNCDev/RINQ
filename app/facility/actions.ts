@@ -1,6 +1,6 @@
 "use server";
 import { redirect, RedirectType } from "next/navigation";
-import { clubZone, createClosure, endClosure, logReading, reportProblem, saveLayout, setLocker, updateWorkOrder, type LayoutChange } from "@/lib/facility-data";
+import { clubZone, createClosure, previewClosure, endClosure, logReading, reportProblem, saveLayout, setLocker, updateWorkOrder, type LayoutChange } from "@/lib/facility-data";
 import { wallTime } from "@/lib/facility";
 import { requirePerson } from "@/lib/session";
 
@@ -15,12 +15,30 @@ export async function reportAction(f: FormData) {
   back(str(f, "space"), typeof r === "object" ? `reported=${r.number}` : "error=report");
 }
 
-export async function closeAction(f: FormData) {
-  const me = await requirePerson();
-  // Wall times in the club's zone, looked up here rather than trusted from the form.
-  const tz = (await clubZone(me.id)) ?? "America/New_York";
+/** The close form's window, read as wall times in the club's zone (looked up here rather than trusted from the form). */
+async function closeWindow(viewerId: string, f: FormData) {
+  const tz = (await clubZone(viewerId)) ?? "America/New_York";
   const starts = wallTime(str(f, "starts"), tz) ?? null, open = str(f, "open") === "1";
   const ends = open ? null : wallTime(str(f, "ends"), tz) ?? null;
+  return { starts, open, ends };
+}
+
+export type ClosePreview = { space: string; sessions: { title: string; when: string }[]; tickets: number } | { error: string };
+
+/** What "Close it" would cancel and refund, shown before anyone confirms. Changes nothing. */
+export async function previewCloseAction(f: FormData): Promise<ClosePreview> {
+  const me = await requirePerson();
+  const { starts, open, ends } = await closeWindow(me.id, f);
+  if (!starts || (!open && !ends)) return { error: "Pick when the closure starts and ends, or tick Until further notice." };
+  const r = await previewClosure(me.id, { spaceId: str(f, "part") || str(f, "space"), startsAt: starts, endsAt: ends });
+  if (r === "invalid") return { error: "The end has to be after the start." };
+  if (r === "notfound") return { error: "This room can't be closed from here." };
+  return r;
+}
+
+export async function closeAction(f: FormData) {
+  const me = await requirePerson();
+  const { starts, open, ends } = await closeWindow(me.id, f);
   const wo = str(f, "workOrder");
   const r = !starts || (!open && !ends) ? "invalid" : await createClosure(me.id, { spaceId: str(f, "part") || str(f, "space"), startsAt: starts, endsAt: ends, reason: str(f, "reason"),
     ...(wo ? { workOrderNumber: Number(wo) } : {}) });
