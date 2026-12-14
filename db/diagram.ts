@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getTableConfig, PgEnum, PgTable } from "drizzle-orm/pg-core";
+import * as accounting from "./schema/accounting";
 import * as audit from "./schema/audit";
 import * as messages from "./schema/messages";
 import * as forms from "./schema/forms";
@@ -33,6 +34,7 @@ const AREAS: { key: string; title: string; blurb: string; mod: Record<string, un
   { key: "policy", title: "Rules", blurb: "Each club's rules as versioned settings with an effective date.", mod: policy },
   { key: "messages", title: "Messages", blurb: "Group chats, each person's thread with the club office, and club announcements. Pins, removals and who has read up to when.", mod: messages },
   { key: "forms", title: "Forms", blurb: "The club's versioned waiver, code of conduct, medical form and photo release; who signed which version each season; medical details and emergency contacts.", mod: forms },
+  { key: "accounting", title: "Accounting", blurb: "How RINQ's money maps to QuickBooks account names (only where the default was changed), and which date ranges were exported.", mod: accounting },
   { key: "audit", title: "Change log", blurb: "Who changed what and when, with the before and after. Role and permission changes write here.", mod: audit },
 ];
 

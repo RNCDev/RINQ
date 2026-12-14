@@ -257,6 +257,26 @@ async function dataChecks() {
   }
 }
 
+/** Reset the demo clears the mapping and the export log, and leaves the default range something to show. */
+async function resetChecks() {
+  const D = await import("../lib/accounting-data");
+  const { loadDemo } = await import("../lib/demo-data");
+  const { nowLocal } = await import("../lib/cal");
+  const { admin } = await people();
+  await D.setMapping(admin, "snack_bar", "Concessions");
+  const range = D.parseRange(null, null, nowLocal().today);
+  await D.download(admin, "journal", range);
+  const count = async () => (await sql<{ n: number }[]>`select (select count(*) from accounting_mapping) + (select count(*) from accounting_export) as n`)[0].n;
+  ok("changes were made", Number(await count()) >= 2);
+  await loadDemo();
+  ok("reset clears the mapping and export log", Number(await count()) === 0, String(await count()));
+  const v = await D.accountingView(admin, range);
+  const types = new Set(v!.rows.map((r) => r.type));
+  ok("the default range has charges, payments and ticket sales", types.has("charge") && types.has("payment") && types.has("ticket sale"), [...types].join(","));
+  ok("it balances and is marked demo", v!.totals.unbalanced.length === 0 && v!.totals.debit === v!.totals.credit && v!.demo);
+  ok("no overlap after reset", v!.overlaps.length === 0);
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -264,6 +284,7 @@ async function main() {
   if (run("schema")) await schemaChecks();
   if (run("rules")) await rulesChecks();
   if (run("data")) await dataChecks();
+  if (run("reset")) await resetChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

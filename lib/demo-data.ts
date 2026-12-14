@@ -134,6 +134,8 @@ export async function loadDemo() {
       await tx`insert into payment (organization_id, billing_account_id, amount_cents, method, status, received_at, processor_ref)
         values (${org.id}, ${acct.id}, ${membership.cents}, 'card', 'succeeded', now() - interval '38 days', 'demo-seed')`;
     }
+    await tx`delete from accounting_mapping`;
+    await tx`delete from accounting_export`;
     await resetRoles(tx);
     await tx`delete from conversation_read`;
     await tx`delete from message`;
