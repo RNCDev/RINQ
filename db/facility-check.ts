@@ -264,6 +264,14 @@ async function dataChecks() {
     await Promise.all(Array.from({ length: 4 }, () => D.facilityCatchUp(org.id)));
     const [{ n: got2 }] = await sql<{ n: number }[]>`select count(*)::int n from locker_assignment where session_id = ${s5}`;
     ok("lockers: and only one", got2 === 1, String(got2));
+    const [cur] = await sql<{ space: string; label: string }[]>`select space_id space, label from locker_assignment where session_id = ${s5}`;
+    const [other] = await sql<{ id: string }[]>`select s.id from space s join space_type t on t.id = s.space_type_id where s.organization_id = ${org.id} and t.key = 'locker_room'
+      and s.id <> ${cur.space} and not coalesce((s.attributes->>'planned')::boolean, false)
+      and not exists (select 1 from locker_assignment l where l.space_id = s.id and l.starts_at < ${iso(4 * day + 15.25 * H)} and l.ends_at > ${iso(4 * day + 13.5 * H)})
+      and not exists (select 1 from closure c where c.space_id = s.id and c.starts_at < ${iso(4 * day + 15.25 * H)} and (c.ends_at is null or c.ends_at > ${iso(4 * day + 13.5 * H)})) order by s.name limit 1`;
+    ok("locker-change: set", (await D.setLocker(admin, s5, other.id, cur.label)) === "ok");
+    const after = await sql<{ space: string }[]>`select space_id space from locker_assignment where session_id = ${s5}`;
+    ok("locker-change: the team moves rooms instead of holding two", after.length === 1 && after[0].space === other.id, JSON.stringify(after));
   } finally {
     await cleanup();
   }

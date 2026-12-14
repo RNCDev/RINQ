@@ -146,7 +146,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
               {upcoming.length === 0 ? <span className="empty">No ice booked in the next two weeks.</span> : upcoming.map((s) => (
                 <div key={s.id} className="rq-kv">
                   <span>{relativeDay(s.day, today)} · {timeSpan(s.startMin, s.endMin)}</span>
-                  <span>{s.kind === "shared" ? `${s.hosts}/${s.minHosts} hosts` : s.space}</span>
+                  <span>{s.kind === "shared" ? `${s.hosts}/${s.minHosts} hosts` : s.locker ? `${s.space} · ${s.locker}` : s.space}</span>
                 </div>
               ))}
               <Link className="small" href={`/schedule?view=team&team=${team.teamId}`}>See the team calendar →</Link>

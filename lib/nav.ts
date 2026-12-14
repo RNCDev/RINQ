@@ -1,16 +1,17 @@
-/** Which member tabs a person sees. Everyone: Home, Calendar, Messages, Register, Account. Teams with "Run a team"; Front desk with "Sell tickets"; Club with "See the Club tab". */
+/** Which member tabs a person sees. Everyone: Home, Calendar, Messages, Register, Account. Teams with "Run a team"; Front desk with "Sell tickets"; Facility with "See the facility"; Club with "See the Club tab". */
 import { managedTeams } from "./queries";
 import { can } from "./rbac";
 
-export type Tab = "home" | "schedule" | "messages" | "register" | "account" | "teams" | "desk" | "club";
+export type Tab = "home" | "schedule" | "messages" | "register" | "account" | "teams" | "desk" | "facility" | "club";
 
-export const TAB_LABEL: Record<Tab, string> = { home: "Home", schedule: "Calendar", messages: "Messages", register: "Register", account: "Account", teams: "Teams", desk: "Front desk", club: "Club" };
+export const TAB_LABEL: Record<Tab, string> = { home: "Home", schedule: "Calendar", messages: "Messages", register: "Register", account: "Account", teams: "Teams", desk: "Front desk", facility: "Facility", club: "Club" };
 // The Calendar tab keeps /schedule: /calendar is the club's public calendar.
-export const TAB_HREF: Record<Tab, string> = { home: "/home", schedule: "/schedule", messages: "/messages", register: "/register", account: "/account", teams: "/teams", desk: "/desk", club: "/club" };
+export const TAB_HREF: Record<Tab, string> = { home: "/home", schedule: "/schedule", messages: "/messages", register: "/register", account: "/account", teams: "/teams", desk: "/desk", facility: "/facility", club: "/club" };
 
 export async function tabsFor(personId: string): Promise<Tab[]> {
-  const [club, managed, desk] = await Promise.all([can(personId, "club.view"), managedTeams(personId), can(personId, "tickets.sell")]);
-  return ["home", "schedule", "messages", "register", "account", ...(managed.length ? ["teams" as const] : []), ...(desk ? ["desk" as const] : []), ...(club ? ["club" as const] : [])];
+  const [club, managed, desk, facility] = await Promise.all([can(personId, "club.view"), managedTeams(personId), can(personId, "tickets.sell"), can(personId, "facility.view")]);
+  return ["home", "schedule", "messages", "register", "account", ...(managed.length ? ["teams" as const] : []), ...(desk ? ["desk" as const] : []),
+    ...(facility ? ["facility" as const] : []), ...(club ? ["club" as const] : [])];
 }
 
 export type TryThis = { title: string; text: string; href: string; cta: string };

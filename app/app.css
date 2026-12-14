@@ -273,3 +273,51 @@ tr.is-past td { opacity: 0.5; }
 .maprow { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding-top: var(--space-2); }
 .downloads { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 @media (max-width: 720px) { .maprow { grid-template-columns: 1fr; } }
+
+/* Facility: both floors in isometric 3D, side by side. Rooms sit on a 625 × 348 slab; Edit layout flattens it. */
+.fp { display: flex; flex-direction: column; gap: var(--space-3); }
+.fp-tools { flex-wrap: wrap; gap: var(--space-2); }
+.fp-legend { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: 12px; color: var(--ink-muted); }
+.fp-key { display: inline-block; width: 12px; height: 12px; border: 1.5px solid #6f7a8d; border-radius: 2px; margin-right: 4px; vertical-align: -2px; position: static; }
+.fp-floors { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.fp-scene { position: relative; height: 420px; perspective: 2200px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: linear-gradient(var(--surface-card), var(--surface-sunken)); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.fp-scene__title { position: absolute; left: 12px; top: 8px; margin: 0; font: 600 11px/1 var(--font-sans); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-muted); }
+.fp-plan { position: relative; flex: none; width: 625px; height: 348px; transform-style: preserve-3d; transform: scale(.84) rotateX(58deg) rotateZ(-38deg); transition: transform .4s;
+  background: #dfe4ec; border: 2px solid #9aa4b5; border-radius: 6px; box-shadow: 0 0 0 1px #fff inset; }
+.fp--edit .fp-plan { transform: scale(.84); background-image: linear-gradient(#cfd6e2 1px, transparent 1px), linear-gradient(90deg, #cfd6e2 1px, transparent 1px); background-size: 10px 10px; }
+.fp-room { position: absolute; box-sizing: border-box; padding: 2px; border: 1.5px solid #6f7a8d; border-radius: 3px; display: flex; align-items: center; justify-content: center; text-align: center;
+  font: 600 11px/1.15 var(--font-sans); color: #1d2433; cursor: pointer; transform-style: preserve-3d; transition: transform .15s; touch-action: none; }
+.fp-room:hover, .fp-room:focus-visible { transform: translateZ(10px); }
+.fp-room--sel { transform: translateZ(16px); outline: 3px solid #3b6fd8; z-index: 1; }
+.fp-room__name { pointer-events: none; overflow: hidden; }
+.fp-room--ok { background: #e7f5ec; border-color: #49a36b; }
+.fp-room--busy { background: #dce8fd; border-color: #3b6fd8; }
+.fp-room--work { background: #ffefcc; border-color: #d8961e; }
+.fp-room--closed { background: #fcd9d9; border-color: #cf3f3f; }
+.fp-room--ice { background: repeating-linear-gradient(90deg, #eaf6fd, #eaf6fd 22px, #d7ecfa 22px, #d7ecfa 44px); border: 2px solid #4aa3d8; border-radius: 60px; }
+.fp-room--ice::after { content: ""; position: absolute; left: 50%; top: 8%; bottom: 8%; border-left: 2px solid #e26b6b; }
+.fp-room--ice.fp-room--closed { background: repeating-linear-gradient(90deg, #fcd9d9, #fcd9d9 22px, #f6c4c4 22px, #f6c4c4 44px); border-color: #cf3f3f; }
+.fp-room--guess { border-style: dashed; }
+.fp-room--planned { background: repeating-linear-gradient(45deg, #f4f6f9, #f4f6f9 6px, #e6e9ef 6px, #e6e9ef 12px); border-style: dashed; color: #53607a; }
+.fp--edit .fp-room { cursor: move; }
+.fp--edit .fp-room:hover { transform: none; }
+.fp-grip { position: absolute; right: -5px; bottom: -5px; width: 12px; height: 12px; background: #3b6fd8; border-radius: 2px; cursor: nwse-resize; }
+.fp-when { min-width: 9em; }
+.fp-inline { flex-wrap: wrap; gap: var(--space-2); }
+.fp-inline .rq-input { width: auto; min-width: 8em; }
+.fp-pre { white-space: pre-wrap; margin: 0; }
+.fp-note + .fp-note { border-top: 1px solid var(--line); padding-top: var(--space-2); }
+.fp-report { max-width: 560px; }
+@media (min-width: 1101px) and (max-width: 1360px) {
+  .fp-plan { transform: scale(.68) rotateX(58deg) rotateZ(-38deg); }
+  .fp--edit .fp-plan { transform: scale(.68); }
+}
+@media (max-width: 1100px) {
+  .fp-floors { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .fp-scene { height: 300px; }
+  .fp-plan { transform: scale(.42) rotateX(58deg) rotateZ(-38deg); }
+  .fp--edit .fp-plan { transform: scale(.42); }
+}

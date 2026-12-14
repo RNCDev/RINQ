@@ -23,6 +23,8 @@ export type CalSession = {
   /** Your sessions only: why it is on your calendar: "you", "manage", or a kid's person id. */
   why: string[];
   mine: { participant: boolean; host: boolean };
+  /** The locker room your team (or your kid's) has, or the session's own for a contract rental. Null when none or for the whole rink. */
+  locker: string | null;
 };
 
 const tz = sql`(select timezone from organization where id = s.organization_id)`;
@@ -71,7 +73,9 @@ export async function mySessions(personId: string, orgId: string, from: string, 
       json_build_object(
         'participant', exists (select 1 from session_participant p where p.session_id = s.id and p.person_id = ${personId} and p.role = 'participant' and p.status in ('signed_up', 'checked_in')),
         'host', exists (select 1 from session_participant p where p.session_id = s.id and p.person_id = ${personId} and p.role = 'host' and p.status in ('signed_up', 'checked_in'))
-      ) as mine
+      ) as mine,
+      (select lr.name from locker_assignment l join space lr on lr.id = l.space_id
+        where l.session_id = s.id and (l.group_id is null or l.group_id in (select w.group_id from why w)) order by lr.name limit 1) as locker
     from scheduled_session s
     join space sp on sp.id = s.space_id
     left join allocation a on a.id = s.allocation_id
@@ -84,7 +88,9 @@ export async function mySessions(personId: string, orgId: string, from: string, 
 /** One team's week, or the whole rink when teamId is null. */
 export async function teamWeek(orgId: string, monday: string, teamId: string | null) {
   return sql<CalSession[]>`
-    select ${columns}, '{}'::text[] as why, json_build_object('participant', false, 'host', false) as mine
+    select ${columns}, '{}'::text[] as why, json_build_object('participant', false, 'host', false) as mine,
+      (select lr.name from locker_assignment l join space lr on lr.id = l.space_id
+        where ${teamId}::uuid is not null and l.session_id = s.id and (l.group_id is null or l.group_id = ${teamId}::uuid) order by lr.name limit 1) as locker
     from scheduled_session s
     join space sp on sp.id = s.space_id
     left join allocation a on a.id = s.allocation_id

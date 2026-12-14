@@ -300,6 +300,7 @@ function Event({ s, today, nowMin, label, note }: { s: CalSession; today: string
       <div className="rq-event__time">{live ? "Now · " : ""}{timeSpan(s.startMin, s.endMin)}</div>
       <div className="rq-event__title">{label}</div>
       {s.space !== "Main rink" && <div className="ev__meta">{s.space.replace(/^Main rink, /, "")}</div>}
+      {s.locker && s.status !== "cancelled" && <div className="ev__meta">{s.locker}</div>}
       {note && <div className="ev__meta"><strong>{note}</strong></div>}
       {s.status === "cancelled" && <div className="ev__meta"><strong>Cancelled</strong>{s.cancelledReason ? `: ${s.cancelledReason.replace(/^Club closed for the holiday$/, "holiday")}` : ""}</div>}
       {shared && s.status !== "cancelled" && (

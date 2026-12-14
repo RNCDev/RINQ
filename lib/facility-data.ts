@@ -495,8 +495,11 @@ export async function setLocker(viewerId: string, sessionId: string, spaceId: st
     const [clash] = await tx`select 1 from locker_assignment where space_id = ${spaceId} and session_id <> ${sessionId} and starts_at < ${s.b} and ends_at > ${s.a}
       union all select 1 from closure where space_id = ${spaceId} and starts_at < ${s.b} and (ends_at is null or ends_at > ${s.a})`;
     if (clash) return "taken" as const;
-    const [l] = await tx<{ id: string }[]>`insert into locker_assignment (organization_id, session_id, space_id, label, starts_at, ends_at, source)
-      values (${o.org}, ${sessionId}, ${spaceId}, ${name}, ${s.a}, ${s.b}, 'manual')
+    // A change, not an extra room: whoever had this label for the session gives up their old room.
+    const [prev] = await tx<{ groupId: string | null }[]>`delete from locker_assignment where session_id = ${sessionId} and label = ${name} and space_id <> ${spaceId}
+      returning group_id as "groupId"`;
+    const [l] = await tx<{ id: string }[]>`insert into locker_assignment (organization_id, session_id, space_id, group_id, label, starts_at, ends_at, source)
+      values (${o.org}, ${sessionId}, ${spaceId}, ${prev?.groupId ?? null}, ${name}, ${s.a}, ${s.b}, 'manual')
       on conflict (session_id, space_id) do update set label = excluded.label, source = 'manual' returning id`;
     await audit(tx, o.org, viewerId, "facility.locker", "locker_assignment", l.id, { room: room.name, label: name, session: s.title });
     return "ok" as const;
@@ -600,13 +603,4 @@ export async function reportableRooms(personId: string): Promise<{ id: string; n
   if (!o) return [];
   return [...await sql<{ id: string; name: string; floor: number }[]>`select id, name, coalesce((attributes->>'floor')::int, 1) as floor from space
     where organization_id = ${o.org} and attributes ? 'x' and not coalesce((attributes->>'planned')::boolean, false) order by 3, 2`];
-}
-
-/** The locker room a person's team (or a kid's team) has for each upcoming session. */
-export async function lockerFor(sessionIds: string[], groupIds: string[]): Promise<Map<string, string>> {
-  if (!sessionIds.length) return new Map();
-  const rows = await sql<{ sessionId: string; room: string }[]>`select distinct on (l.session_id) l.session_id as "sessionId", s.name as room
-    from locker_assignment l join space s on s.id = l.space_id
-    where l.session_id = any(${sessionIds}::uuid[]) order by l.session_id, (l.group_id = any(${groupIds}::uuid[])) desc nulls last, s.name`;
-  return new Map(rows.map((r) => [r.sessionId, r.room]));
 }

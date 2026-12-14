@@ -2,6 +2,7 @@ import Link from "next/link";
 import { accountBilling, catchUpFor } from "@/lib/billing-data";
 import { monthDay } from "@/lib/cal";
 import { accountDetail } from "@/lib/commerce";
+import { myReports } from "@/lib/facility-data";
 import { myForms } from "@/lib/forms";
 import { STATUS } from "./forms/labels";
 import { organizationName } from "@/lib/queries";
@@ -23,7 +24,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const me = await requirePerson();
   const { paid } = await searchParams;
   await catchUpFor(me.id);
-  const [org, { account, lines, members }, forms, billing] = await Promise.all([organizationName(me.organizationId), accountDetail(me.id), myForms(me.id), accountBilling(me.id)]);
+  const [org, { account, lines, members }, forms, billing, reports] = await Promise.all([organizationName(me.organizationId), accountDetail(me.id), myForms(me.id), accountBilling(me.id), myReports(me.id)]);
   const paidCents = Number(paid) || 0;
 
   return (
@@ -42,7 +43,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         {!account ? (
           <div className="split">
             <div className="rq-card"><span className="empty">No house account yet. The front desk sets one up when your household joins.</span></div>
-            <aside className="section"><FormsCard forms={forms} /></aside>
+            <aside className="section"><FormsCard forms={forms} /><ReportsCard reports={reports} /></aside>
           </div>
         ) : (
           <div className="split">
@@ -103,6 +104,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 ) : <span className="small muted">Nothing due. Thanks!</span>}
               </form>
               <FormsCard forms={forms} />
+              <ReportsCard reports={reports} />
               <div className="rq-card">
                 <span className="rq-label">Household</span>
                 {members.map((m) => (
@@ -133,6 +135,24 @@ function FormsCard({ forms }: { forms: Awaited<ReturnType<typeof myForms>> }) {
         </div>
       ))}
       <Link className="small" href="/account/forms">Waivers and medical forms →</Link>
+    </div>
+  );
+}
+
+const REPORT_STATUS: Record<string, string> = { open: "Open", assigned: "Being fixed", waiting: "Waiting on parts", done: "Fixed", cancelled: "Closed" };
+
+function ReportsCard({ reports }: { reports: Awaited<ReturnType<typeof myReports>> }) {
+  if (reports.length === 0) return null;
+  return (
+    <div className="rq-card">
+      <span className="rq-label">Your reports</span>
+      {reports.slice(0, 5).map((r) => (
+        <div key={r.number} className="row">
+          <Link className="grow" href={`/facility/work-orders/${r.number}`}>{`#${r.number} ${r.title}`}</Link>
+          <span className={`rq-badge${r.status === "done" ? " rq-badge--ok" : ""}`}>{REPORT_STATUS[r.status] ?? r.status}</span>
+        </div>
+      ))}
+      <Link className="small" href="/facility/report">Report a problem →</Link>
     </div>
   );
 }

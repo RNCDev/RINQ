@@ -137,7 +137,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
               <Insight tone="ok" icon="clock"
                 eyebrow={[relativeDay(next.day, today), countdown(new Date(next.startsAt).getTime() - now)].filter(Boolean).join(" · ")}
                 title={<>{whoFor(next.why) ? `${whoFor(next.why)}, ` : ""}{shortTitle(next.title)} at {clock(next.startMin)}</>}
-                text={<>{next.space}{next.why.includes("manage") ? " · you manage this team" : ""}</>} />
+                text={<>{next.space}{next.locker ? ` · ${next.locker}` : ""}{next.why.includes("manage") ? " · you manage this team" : ""}</>} />
             )}
             {atRisk && (
               <Insight tone="bad" icon="alert"
@@ -282,6 +282,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
                 </div>
               )}
             </div>
+            <Link className="small" href="/facility/report">Something broken at the rink? Report it →</Link>
           </aside>
         </div>
       </main>

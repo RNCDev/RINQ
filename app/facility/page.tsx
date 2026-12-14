@@ -1,0 +1,192 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { facilityCatchUpFor, facilityView, type RoomPanel } from "@/lib/facility-data";
+import { organizationName } from "@/lib/queries";
+import { requirePerson } from "@/lib/session";
+import { AppBar } from "../AppBar";
+import { Insight, PageHead } from "../ui";
+import { closeAction, endClosureAction, lockerAction, readingAction, reportAction } from "./actions";
+import { FloorPlan } from "./FloorPlan";
+import { WO_STATUS } from "./labels";
+
+export const dynamic = "force-dynamic";
+
+const STATE: Record<string, { text: string; badge: string }> = {
+  closed: { text: "Out of service", badge: "rq-badge--bad" }, work: { text: "Work order open", badge: "rq-badge--warn" },
+  busy: { text: "In use", badge: "rq-badge--info" }, ok: { text: "Fine", badge: "rq-badge--ok" },
+};
+
+type Q = { room?: string; reported?: string; closed?: string; reopened?: string; logged?: string; locker?: string; error?: string };
+
+function flash(q: Q): { tone: "ok" | "warn"; title: string; text?: string } | null {
+  if (q.reported) return { tone: "ok", title: `Work order #${q.reported} opened`, text: "Facilities staff will see it on the work orders list." };
+  if (q.closed) {
+    const [c, r, m] = q.closed.split(".").map((n) => Number(n) || 0);
+    return { tone: "ok", title: "Closed", text: `${c} session${c === 1 ? "" : "s"} cancelled, ${r} ticket${r === 1 ? "" : "s"} refunded, ${m} ${m === 1 ? "person" : "people"} messaged. The office handles programs and contracts.` };
+  }
+  if (q.reopened) return { tone: "ok", title: "Reopened", text: "Nothing that was cancelled comes back on its own." };
+  if (q.logged) return { tone: "ok", title: "Reading logged" };
+  if (q.locker) return { tone: "ok", title: "Locker room set", text: "The team sees it on its calendar." };
+  if (q.error === "locker-taken") return { tone: "warn", title: "That locker room is taken then", text: "Another team has it, or it's closed. Pick another." };
+  if (q.error) return { tone: "warn", title: "That didn't go through", text: "Check the details and try again." };
+  return null;
+}
+
+const shortAt = (d: Date, tz: string) => d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz });
+/** Now in the club's zone, as a datetime-local value. */
+const localNow = (tz: string, plusHours = 0) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(Date.now() + plusHours * 3600_000)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+};
+
+export default async function FacilityPage({ searchParams }: { searchParams: Promise<Q> }) {
+  const me = await requirePerson();
+  const q = await searchParams;
+  await facilityCatchUpFor(me.id);
+  const v = await facilityView(me.id, q.room);
+  if (!v) notFound();
+  const org = await organizationName(me.organizationId);
+  const note = flash(q);
+  const p = v.panel;
+
+  return (
+    <>
+      <AppBar who={me} current="facility" />
+      <main className="page">
+        <PageHead eyebrow={`${org} · Facility`} title="The building"
+          sub="Both floors of the rink. Click a room to see what's on today, its open work orders and its equipment. Dashed rooms are placed by guess; drag them where they belong.">
+          {v.canManage && <Link className="rq-btn" href="/facility/work-orders">{`Work orders${v.openWorkOrders ? ` (${v.openWorkOrders} open)` : ""}`}</Link>}
+          <Link className="rq-btn" href="/facility/report">Report a problem</Link>
+        </PageHead>
+
+        {note && <div className="insights"><Insight tone={note.tone} icon={note.tone === "ok" ? "spark" : "alert"} eyebrow="Facility" title={note.title} text={note.text} /></div>}
+
+        <FloorPlan rooms={v.rooms} selected={p?.room.id ?? null} canEdit={v.canManage} />
+
+        {p ? <Panel p={p} canManage={v.canManage} tz={v.tz} /> : (
+          <div className="rq-card"><span className="empty">Pick a room on the plan to see its day, work orders and equipment.</span></div>
+        )}
+      </main>
+    </>
+  );
+}
+
+function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: string }) {
+  const r = p.room, st = STATE[r.state];
+  const sessions = p.today.filter((t) => t.kind === "session" && !t.cancelled);
+  return (
+    <div className="split" id="room">
+      <section className="section" aria-labelledby="room-name">
+        <div className="section__head">
+          <h2 id="room-name" className="section__title">{r.name}</h2>
+          <span className={`rq-badge ${r.planned ? "" : st.badge}`}>{r.planned ? "Planned" : st.text}</span>
+        </div>
+        {r.guess && <p className="small muted">This room&apos;s position is a guess from the architect&apos;s plans.</p>}
+
+        {p.closures.length > 0 && (
+          <div className="rq-card">
+            <span className="rq-label">Closures</span>
+            {p.closures.map((c) => (
+              <form key={c.id} action={endClosureAction} className="row">
+                <input type="hidden" name="closure" value={c.id} /><input type="hidden" name="space" value={r.id} />
+                <span className="grow"><strong>{c.now ? "Closed now" : "Closing"}</strong> {c.when}: {c.reason}</span>
+                {canManage && <button className="rq-btn rq-btn--sm" type="submit">{c.now ? "Reopen now" : "Call it off"}</button>}
+              </form>
+            ))}
+          </div>
+        )}
+
+        <div className="rq-card">
+          <span className="rq-label">Today</span>
+          {p.today.length === 0 ? <span className="empty">Nothing booked here today.</span> : p.today.map((t, i) => (
+            <div key={i} className="row">
+              <span className="rq-reading small fp-when">{t.when}</span>
+              <span className="grow">{t.kind === "locker" ? `Locker room: ${t.title}` : t.title}</span>
+              {t.cancelled && <span className="rq-badge rq-badge--bad">Cancelled</span>}
+            </div>
+          ))}
+        </div>
+
+        <div className="rq-card">
+          <span className="rq-label">Open work orders</span>
+          {p.workOrders.length === 0 ? <span className="empty">None.</span> : p.workOrders.map((w) => (
+            <div key={w.number} className="row">
+              <span className="grow">{canManage ? <Link href={`/facility/work-orders/${w.number}`}>{`#${w.number} ${w.title}`}</Link> : `#${w.number} ${w.title}`}</span>
+              {w.priority === "urgent" && <span className="rq-badge rq-badge--bad">Urgent</span>}
+              <span className="small muted">{WO_STATUS[w.status] ?? w.status}</span>
+            </div>
+          ))}
+        </div>
+
+        {p.equipment.map((e) => (
+          <div key={e.id} className="rq-card">
+            <span className="rq-label">{e.name}</span>
+            <div className="rq-table-wrap">
+              <table className="rq-table">
+                <thead><tr><th>Reading</th><th className="rq-num">Latest</th><th>Taken</th><th /></tr></thead>
+                <tbody>{e.readings.map((x) => (
+                  <tr key={x.key}>
+                    <td>{x.label}</td>
+                    <td className="rq-num rq-reading">{x.value === null ? "—" : `${x.value} ${x.unit}`}</td>
+                    <td className="rq-reading small">{x.at ? shortAt(x.at, tz) : "—"}</td>
+                    <td>{x.flagged && <span className="rq-badge rq-badge--bad">Out of range</span>}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            {canManage && (
+              <form action={readingAction} className="row fp-inline">
+                <input type="hidden" name="equipment" value={e.id} /><input type="hidden" name="space" value={r.id} />
+                <select className="rq-input" name="key" aria-label="Reading">{e.readings.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select>
+                <input className="rq-input" name="value" type="number" step="any" required aria-label="Value" placeholder="Value" />
+                <button className="rq-btn rq-btn--sm" type="submit">Log reading</button>
+              </form>
+            )}
+          </div>
+        ))}
+
+        {canManage && sessions.length > 0 && p.lockerRooms.length > 0 && (
+          <div className="rq-card">
+            <span className="rq-label">Locker rooms for today&apos;s sessions</span>
+            {sessions.map((s) => (
+              <form key={s.sessionId} action={lockerAction} className="row fp-inline">
+                <input type="hidden" name="session" value={s.sessionId} /><input type="hidden" name="space" value={r.id} />
+                <span className="grow">{s.when} {s.title}</span>
+                <select className="rq-input" name="locker" aria-label="Locker room">{p.lockerRooms.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+                <input className="rq-input" name="label" defaultValue={s.title} maxLength={80} aria-label="For" />
+                <button className="rq-btn rq-btn--sm" type="submit">Set</button>
+              </form>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <aside className="section" style={{ gap: "var(--space-4)" }} aria-label="Report or close">
+        <form action={reportAction} className="rq-card rq-stack">
+          <span className="rq-label">Report a problem here</span>
+          <input type="hidden" name="space" value={r.id} />
+          <label className="rq-field"><span className="rq-field__label">What&apos;s wrong</span><input className="rq-input" name="title" required maxLength={120} /></label>
+          <label className="rq-field"><span className="rq-field__label">Details (optional)</span><textarea className="rq-input" name="description" rows={3} maxLength={2000} /></label>
+          <button className="rq-btn" type="submit">Report it</button>
+        </form>
+        {canManage && !r.planned && (
+          <form action={closeAction} className="rq-card rq-stack">
+            <span className="rq-label">Close this room</span>
+            <input type="hidden" name="space" value={r.id} /><input type="hidden" name="tz" value={tz} />
+            <label className="rq-field"><span className="rq-field__label">From</span><input className="rq-input" type="datetime-local" name="starts" required defaultValue={localNow(tz)} /></label>
+            <label className="rq-field"><span className="rq-field__label">Until</span><input className="rq-input" type="datetime-local" name="ends" defaultValue={localNow(tz, 4)} /></label>
+            <label className="row small"><input type="checkbox" name="open" value="1" /> Until further notice</label>
+            <label className="rq-field"><span className="rq-field__label">Reason (families see this)</span><input className="rq-input" name="reason" required maxLength={200} placeholder="a pipe is being repaired" /></label>
+            {p.workOrders.length > 0 && (
+              <label className="rq-field"><span className="rq-field__label">For work order</span>
+                <select className="rq-input" name="workOrder"><option value="">None</option>{p.workOrders.map((w) => <option key={w.number} value={w.number}>{`#${w.number} ${w.title}`}</option>)}</select></label>
+            )}
+            <span className="small muted">Sessions here are cancelled. Ticket holders are refunded and everyone affected gets one message. Until further notice cancels everything until you reopen.</span>
+            <button className="rq-btn rq-btn--primary" type="submit">Close it</button>
+          </form>
+        )}
+      </aside>
+    </div>
+  );
+}
