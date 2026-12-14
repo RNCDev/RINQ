@@ -139,8 +139,8 @@ Each room's drawing lives in `space.attributes`: `{"floor": 1|2, "x", "y", "w", 
     Cancelled for you: Public skate 1–3 pm (your $24 ticket is refunded), U12 A practice 3:30–4:45.").
 - An open-ended closure (no end yet) cancels every future session on the space, refunds their tickets and
   messages everyone once, listing them all (user's call: "cancel everything until it's ended"). The message
-  says the closure has no end date yet. Sessions created later inside an open closure are cancelled the
-  same way (catch-up on page view), and those families get their own message.
+  says the closure has no end date yet. The session generators skip closed windows, so nothing new
+  appears inside an open closure.
 - Ending a closure early (setting its end) changes room state but doesn't restore sessions.
 - Sessions created later inside a closure's window: the schedule refuses to place them (shown as closed).
 - The schedule shows a closure as a block on the space; cancelled sessions show as cancelled with the reason.
