@@ -171,11 +171,24 @@ async function rulesChecks() {
   }
 }
 
+/** Change-log sentences for forms events. */
+async function describeChecks() {
+  const { describe } = await import("../lib/roles-admin");
+  ok("publish with resign reads as a sentence", describe({ action: "forms.publish", before: { title: "Liability waiver", version: 1 }, after: { title: "Liability waiver", version: 2, resign: true } })
+    === "published version 2 of “Liability waiver” and asked everyone to sign again");
+  ok("publish as a correction", describe({ action: "forms.publish", before: null, after: { title: "Code of conduct", version: 3, resign: false } })
+    === "published version 3 of “Code of conduct” as a correction");
+  ok("a medical look", describe({ action: "medical.view", before: null, after: { name: "Sam Test" } }) === "looked at Sam Test's medical details");
+  ok("sharing on", describe({ action: "medical.share", before: { name: "Sam Test", share: false }, after: { name: "Sam Test", share: true } }) === "shared Sam Test's medical details with coaches");
+  ok("sharing off", describe({ action: "medical.share", before: { name: "Sam Test", share: true }, after: { name: "Sam Test", share: false } }) === "stopped sharing Sam Test's medical details with coaches");
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("rules")) await rulesChecks();
+  if (run("describe")) await describeChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

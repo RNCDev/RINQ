@@ -18,7 +18,7 @@ export default async function ChangesPage() {
       <AppBar who={me} current="club" />
       <main className="page">
         <PageHead eyebrow={<><Link href="/club">{org} · Club</Link> › Change log</>} title="Change log"
-          sub="Every change to roles and who holds them: who made it and when, newest first." />
+          sub="Every change to roles and who holds them, every published form, and every look at medical details: who and when, newest first." />
         {changes.length === 0 ? <div className="rq-card"><span className="empty">No changes yet.</span></div> : (
           <div className="rq-table-wrap">
             <table className="rq-table">

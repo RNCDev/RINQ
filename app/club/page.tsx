@@ -12,8 +12,9 @@ export const dynamic = "force-dynamic";
 export default async function ClubPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const me = await requirePerson();
   if (!(await can(me.id, "club.view"))) redirect("/home");
-  const [search, seeAccounts, manageRoles, seeLog] = await Promise.all([
+  const [search, seeAccounts, manageRoles, seeLog, manageForms, seeMedical] = await Promise.all([
     can(me.id, "people.search"), can(me.id, "accounts.view"), can(me.id, "roles.manage"), can(me.id, "audit.view"),
+    can(me.id, "forms.manage"), can(me.id, "medical.view"),
   ]);
   const q = search ? ((await searchParams).q ?? "").slice(0, 60) : "";
   const org = me.organizationId;
@@ -28,6 +29,7 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
       <main className="page">
         <PageHead eyebrow={`${name} · Club`} title="The club" sub="Everyone, every team, and the gaps to close. Staff and board only.">
           {manageRoles && <Link className="rq-btn" href="/club/roles">Roles</Link>}
+          {manageForms && <Link className="rq-btn" href="/club/forms">Forms</Link>}
           {seeLog && <Link className="rq-btn" href="/club/changes">Change log</Link>}
           <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
         </PageHead>
@@ -60,9 +62,9 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
           {q.trim() && (hits.length === 0 ? <div className="rq-card"><span className="empty">{`Nobody matches “${q}”.`}</span></div> : (
             <div className="rq-table-wrap">
               <table className="rq-table">
-                <thead><tr><th>Name</th><th className="rq-num">Age</th><th>Teams</th><th>Household</th></tr></thead>
+                <thead><tr><th>Name</th><th className="rq-num">Age</th><th>Teams</th><th>Household</th>{seeMedical && <th />}</tr></thead>
                 <tbody>{hits.map((p) => (
-                  <tr key={p.id}><td>{p.name}</td><td className="rq-num">{p.age ?? "—"}</td><td>{p.teams ?? "—"}</td><td>{p.household ?? "—"}</td></tr>
+                  <tr key={p.id}><td>{p.name}</td><td className="rq-num">{p.age ?? "—"}</td><td>{p.teams ?? "—"}</td><td>{p.household ?? "—"}</td>{seeMedical && <td className="rq-num"><Link href={`/club/medical/${p.id}`}>Medical</Link></td>}</tr>
                 ))}</tbody>
               </table>
             </div>
