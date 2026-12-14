@@ -125,6 +125,7 @@ async function rulesChecks() {
     ok("and the look is logged", (await views(coach)) === 1);
     ok("a division coach counts as the player's coach", (await F.medicalFor(divCoach, kid))?.details?.allergies === "Peanuts");
     ok("a club-wide team.manage holder sees nothing", (await F.medicalFor(clubCoach, kid)) === null && (await views(clubCoach)) === 0);
+    ok("the edit page (editors only) shows staff nothing and logs nothing", (await F.medicalFor(nurse, kid, { editorsOnly: true })) === null && (await views(nurse)) === 0);
     ok("a medical.view holder sees details", (await F.medicalFor(nurse, kid))?.details?.allergies === "Peanuts" && (await views(nurse)) === 1);
     ok("a guardian's own look isn't logged", (await F.medicalFor(g, kid))?.canEdit === true && (await views(g)) === 0);
     const [share] = await sql<{ n: number }[]>`select count(*)::int n from audit_event where actor_person_id = ${g} and action = 'medical.share'`;

@@ -218,12 +218,13 @@ async function logView(org: string, viewerId: string, subjectId: string, name: s
 export type MedicalView = { name: string; canEdit: boolean; share: boolean; details: Details | null; hidden: boolean; contacts: Contact[] };
 
 /** Medical details and contacts as this viewer may see them, or null. Looks by others than the person and their guardians are logged. */
-export async function medicalFor(viewerId: string, subjectId: string): Promise<MedicalView | null> {
+export async function medicalFor(viewerId: string, subjectId: string, opts: { editorsOnly?: boolean } = {}): Promise<MedicalView | null> {
   if (!isId(viewerId) || !isId(subjectId)) return null;
   const org = await orgOf(viewerId);
   if (!org || org !== (await orgOf(subjectId))) return null;
   const r = await relation(viewerId, subjectId);
   const own = mayEditMedical(r);
+  if (opts.editorsOnly && !own) return null;
   const staff = !own && (await can(viewerId, "medical.view"));
   const coach = !own && !staff && (await coachOf(viewerId, subjectId));
   if (!own && !staff && !coach) return null;
