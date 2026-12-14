@@ -65,12 +65,9 @@ export async function loadDemo() {
 
   await sql.begin(async (tx) => {
     // The facility starts over. Sessions an earlier closure cancelled run again first (seedTickets sells them again).
-    await tx`update scheduled_session s set cancelled_reason = null, status = (case when s.ends_at < now() then 'completed'
+    await tx`update scheduled_session s set cancelled_reason = null, cancelled_by_closure_id = null, status = (case when s.ends_at < now() then 'completed'
         when (select a.kind::text from allocation a where a.id = s.allocation_id) = 'shared' then 'tentative' else 'confirmed' end)::session_status
-      from closure c join space sp on sp.id = c.space_id
-      where s.status = 'cancelled' and s.cancelled_reason = c.reason and s.organization_id = c.organization_id
-        and s.space_id in (select id from space where id = c.space_id or parent_space_id = c.space_id or id = sp.parent_space_id)
-        and s.ends_at > c.starts_at and (c.ends_at is null or s.starts_at < c.ends_at)`;
+      where s.cancelled_by_closure_id is not null`;
     await tx`delete from locker_assignment`;
     await tx`delete from closure`;
     await tx`delete from work_order_note`;

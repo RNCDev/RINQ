@@ -472,6 +472,7 @@ erDiagram
     integer min_signups
     timestamptz activation_cutoff_at "nullable"
     text cancelled_reason "nullable"
+    uuid cancelled_by_closure_id "nullable"
   }
   session_eligible_group {
     uuid id PK

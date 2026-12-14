@@ -105,3 +105,19 @@ export function closureMessage(o: { space: string; when: string; reason: string;
 export function lockerMoveMessage(o: { session: string; from: string; to: string | null }): string {
   return o.to ? `${o.session}: your locker room is now ${o.to} (${o.from} is closed).` : `${o.session}: there's no locker room for this one (${o.from} is closed).`;
 }
+
+const offsetMinutes = (d: Date, tz: string) => {
+  const s = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+  const m = /GMT([+-])(\d{2}):(\d{2})/.exec(s);
+  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+};
+/** "2026-12-19T09:00" (a datetime-local value) read as wall time in the club's zone → the instant. Right across a DST change. */
+export function wallTime(v: string, tz: string): Date | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return undefined;
+  const naive = new Date(`${v}:00Z`);
+  if (isNaN(naive.getTime())) return undefined;
+  try {
+    const first = new Date(naive.getTime() - offsetMinutes(naive, tz) * 60000);
+    return new Date(naive.getTime() - offsetMinutes(first, tz) * 60000);
+  } catch { return undefined; }
+}

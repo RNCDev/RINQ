@@ -279,7 +279,7 @@ export function describe(e: Pick<Ev, "action" | "before" | "after">): string {
     case "billing.standing": return `${a.account}: ${a.label}`;
     case "facility.layout": return `moved ${a.rooms} ${a.rooms === 1 ? "room" : "rooms"} on the floor plan`;
     case "facility.closure": return `${a.space} closed ${a.when}: ${a.reason}`;
-    case "facility.closure_end": return `${a.space} reopened`;
+    case "facility.closure_end": return a.calledOff ? `${a.space} closure called off` : `${a.space} reopened`;
     case "facility.work_order": return `Work order #${a.number} ${a.what}`;
     case "facility.reading": return `${a.equipment}: ${a.label} ${a.value} ${a.unit}`;
     case "facility.locker": return `${a.room} given to ${a.label} for ${a.session}`;

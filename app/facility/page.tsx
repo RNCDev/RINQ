@@ -74,7 +74,6 @@ export default async function FacilityPage({ searchParams }: { searchParams: Pro
 
 function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: string }) {
   const r = p.room, st = STATE[r.state];
-  const sessions = p.today.filter((t) => t.kind === "session" && !t.cancelled);
   return (
     <div className="split" id="room">
       <section className="section" aria-labelledby="room-name">
@@ -146,16 +145,18 @@ function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: str
           </div>
         ))}
 
-        {canManage && sessions.length > 0 && p.lockerRooms.length > 0 && (
+        {canManage && p.lockerRows.length > 0 && p.lockerRooms.length > 0 && (
           <div className="rq-card">
             <span className="rq-label">Locker rooms for today&apos;s sessions</span>
-            {sessions.map((s) => (
-              <form key={s.sessionId} action={lockerAction} className="row fp-inline">
-                <input type="hidden" name="session" value={s.sessionId} /><input type="hidden" name="space" value={r.id} />
-                <span className="grow">{s.when} {s.title}</span>
-                <select className="rq-input" name="locker" aria-label="Locker room">{p.lockerRooms.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
-                <input className="rq-input" name="label" defaultValue={s.title} maxLength={80} aria-label="For" />
-                <button className="rq-btn rq-btn--sm" type="submit">Set</button>
+            {p.lockerRows.map((l) => (
+              <form key={`${l.sessionId}:${l.spaceId ?? "none"}`} action={lockerAction} className="row fp-inline">
+                <input type="hidden" name="session" value={l.sessionId} /><input type="hidden" name="space" value={r.id} />
+                {l.spaceId && <input type="hidden" name="from" value={l.spaceId} />}
+                <span className="grow">{l.when} {l.title}{l.spaceId ? ` · ${l.label}` : ""}</span>
+                <select className="rq-input" name="locker" aria-label="Locker room" defaultValue={l.spaceId ?? undefined}>{p.lockerRooms.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                {l.spaceId ? <input type="hidden" name="label" value={l.label} />
+                  : <input className="rq-input" name="label" defaultValue={l.label} maxLength={80} aria-label="For" />}
+                <button className="rq-btn rq-btn--sm" type="submit">{l.spaceId ? "Move" : "Give a room"}</button>
               </form>
             ))}
           </div>
@@ -173,7 +174,7 @@ function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: str
         {canManage && !r.planned && (
           <form action={closeAction} className="rq-card rq-stack">
             <span className="rq-label">Close this room</span>
-            <input type="hidden" name="space" value={r.id} /><input type="hidden" name="tz" value={tz} />
+            <input type="hidden" name="space" value={r.id} />
             <label className="rq-field"><span className="rq-field__label">From</span><input className="rq-input" type="datetime-local" name="starts" required defaultValue={localNow(tz)} /></label>
             <label className="rq-field"><span className="rq-field__label">Until</span><input className="rq-input" type="datetime-local" name="ends" defaultValue={localNow(tz, 4)} /></label>
             <label className="row small"><input type="checkbox" name="open" value="1" /> Until further notice</label>

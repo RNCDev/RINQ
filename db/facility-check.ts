@@ -45,6 +45,10 @@ async function schemaChecks() {
 async function rulesChecks() {
   const F = await import("../lib/facility");
   const T = (hm: string, day = "2026-12-19") => new Date(`${day}T${hm}:00-05:00`);
+  const wt = (v: string, tz: string) => (typeof F.wallTime === "function" ? F.wallTime(v, tz)?.toISOString() : "missing");
+  ok("wall-time: 9 am in Los Angeles is 17:00 UTC", wt("2026-12-19T09:00", "America/Los_Angeles") === "2026-12-19T17:00:00.000Z", String(wt("2026-12-19T09:00", "America/Los_Angeles")));
+  ok("wall-time: noon after the spring change in Philadelphia is 16:00 UTC", wt("2027-03-14T12:00", "America/New_York") === "2027-03-14T16:00:00.000Z");
+  ok("wall-time: junk is refused", wt("Saturday", "America/New_York") === undefined);
   const spaces: import("../lib/facility").Space[] = [
     { id: "rink", parentId: null, name: "Main rink", type: "rink" },
     { id: "east", parentId: "rink", name: "Main rink, east half", type: "half_rink" },
@@ -272,6 +276,57 @@ async function dataChecks() {
     ok("locker-change: set", (await D.setLocker(admin, s5, other.id, cur.label)) === "ok");
     const after = await sql<{ space: string }[]>`select space_id space from locker_assignment where session_id = ${s5}`;
     ok("locker-change: the team moves rooms instead of holding two", after.length === 1 && after[0].space === other.id, JSON.stringify(after));
+    // The panel sends which room it moves from; the team's own label and group stay.
+    const [lr2] = await sql<{ id: string }[]>`select id from space where name = ${TAG + " LR 2"}`;
+    const [{ gid: gBefore }] = await sql<{ gid: string | null }[]>`select group_id gid from locker_assignment where session_id = ${s5}`;
+    ok("locker-change: from a room, with the session title as label", (await D.setLocker(admin, s5, lr2.id, TAG + " B Monday", other.id)) === "ok");
+    const after2 = await sql<{ space: string; gid: string | null; label: string }[]>`select space_id space, group_id gid, label from locker_assignment where session_id = ${s5}`;
+    ok("locker-change: still one room, the team's group and label kept", after2.length === 1 && after2[0].space === lr2.id && after2[0].gid === gBefore && after2[0].label === cur.label, JSON.stringify(after2));
+
+    // Closing a locker room tells a coach once, about every session moved, and not about a cancelled one.
+    const s6 = await session(TAG + " A Thu early", 6 * day + 14 * H, 6 * day + 15 * H, teamA), s7 = await session(TAG + " A Thu late", 6 * day + 18 * H, 6 * day + 19 * H, teamA);
+    const s8 = await session(TAG + " A Thu gone", 6 * day + 20 * H, 6 * day + 21 * H, teamA);
+    await sql`update scheduled_session set status = 'cancelled' where id = ${s8}`;
+    for (const [sid, a] of [[s6, 14], [s7, 18], [s8, 20]] as const) {
+      await sql`insert into locker_assignment (organization_id, session_id, space_id, group_id, label, starts_at, ends_at, source)
+        values (${org.id}, ${sid}, ${lr2.id}, ${teamA}, ${TAG + " A"}, ${iso(6 * day + (a - 0.5) * H)}, ${iso(6 * day + (a + 1.25) * H)}, 'manual')`;
+    }
+    const seen = (await inbox(coach)).length;
+    await D.createClosure(admin, { spaceId: lr2.id, startsAt: at(6 * day), endsAt: at(7 * day), reason: "a leak" });
+    const news = (await inbox(coach)).slice(seen);
+    ok("locker-move: one message for two moved sessions", news.length === 1 && news[0].includes("Thu early") && news[0].includes("Thu late") && !news[0].includes("Thu gone"), JSON.stringify(news));
+
+    // Calling off a closure that hasn't started removes it; ending one twice does nothing.
+    const fut = await D.createClosure(admin, { spaceId: ice.id, startsAt: at(9 * day), endsAt: at(9 * day + 2 * H), reason: "maybe" });
+    const futId = typeof fut === "object" ? fut.id : "";
+    ok("call-off: a future closure is removed", (await D.endClosure(admin, futId)) === "ok" && (await sql`select 1 from closure where id = ${futId}`).length === 0);
+    ok("call-off: and can't be ended again", (await D.endClosure(admin, futId)) === "notfound");
+    const now1 = await D.createClosure(admin, { spaceId: ice.id, startsAt: new Date(Date.now() - H), endsAt: null, reason: "now" });
+    const nowId = typeof now1 === "object" ? now1.id : "";
+    await D.endClosure(admin, nowId);
+    const [{ e1 }] = await sql<{ e1: string }[]>`select ends_at::text e1 from closure where id = ${nowId}`;
+    ok("reopen: an ended closure can't be ended (or extended) again", (await D.endClosure(admin, nowId, new Date(Date.now() + day))) === "notfound"
+      && (await sql<{ e: string }[]>`select ends_at::text e from closure where id = ${nowId}`)[0].e === e1);
+
+    // A closure marks the sessions it cancelled.
+    const s9 = await session(TAG + " A marked", 12 * day + 14 * H, 12 * day + 15 * H, teamA);
+    const mk = await D.createClosure(admin, { spaceId: ice.id, startsAt: at(12 * day), endsAt: at(12 * day + 20 * H), reason: "marked" });
+    const [{ by }] = await sql<{ by: string | null }[]>`select cancelled_by_closure_id::text by from scheduled_session where id = ${s9}`.catch(() => [{ by: "no column" }]);
+    ok("closure: cancelled sessions name the closure", typeof mk === "object" && by === mk.id, String(by));
+
+    // Rinks keep their names (public skating and the schedule find them by name).
+    const renamed = await D.saveLayout(admin, [{ id: ice.id, x: 0, y: 0, w: 10, h: 10, name: TAG + " ice palace" }]);
+    const [{ name: iceName }] = await sql<{ name: string }[]>`select name from space where id = ${ice.id}`;
+    ok("layout: a rink can't be renamed", renamed === "invalid" && iceName === TAG + " ice", `${renamed} ${iceName}`);
+
+    // Saving a work order with only a note changes and logs only the note, and keeps a person assignee.
+    if (typeof w2 === "object") {
+      await sql`update work_order set assignee_person_id = ${admin} where number = ${w2.number} and organization_id = ${org.id}`;
+      ok("work-order: a note-only save", (await D.updateWorkOrder(admin, w2.number, { priority: "normal", assigneeCompany: "", costCents: null, note: "Checked it" })) === "ok");
+      const [last] = await sql<{ what: string; person: string | null }[]>`select a.after->>'what' what, (select assignee_person_id::text from work_order where number = ${w2.number} and organization_id = ${org.id}) person
+        from audit_event a where a.action = 'facility.work_order' and a.after->>'number' = ${String(w2.number)} order by a.at desc, a.id desc limit 1`;
+      ok("work-order: logs only the note and keeps the assignee", last?.what === "note added" && last.person === admin, JSON.stringify(last));
+    }
   } finally {
     await cleanup();
   }
@@ -337,6 +392,7 @@ async function resetChecks() {
     from maintenance_plan m join equipment e on e.id = m.equipment_id where e.organization_id = ${org.id} and e.name = 'Zamboni'`;
   ok("reset: the Zamboni's service is 10 hours away", Math.round(z?.due ?? -1) === 10, JSON.stringify(z));
 
+  if (c) ok("reset: the presenter calls the closure off", (await D.endClosure(admin, c.id)) === "ok");
   await loadDemo();
   ok("reset: a second reset gives the same counts", JSON.stringify(await counts()) === JSON.stringify(first), `${JSON.stringify(first)} vs ${JSON.stringify(await counts())}`);
 }

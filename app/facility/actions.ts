@@ -1,27 +1,11 @@
 "use server";
 import { redirect, RedirectType } from "next/navigation";
-import { createClosure, endClosure, logReading, reportProblem, saveLayout, setLocker, updateWorkOrder, type LayoutChange } from "@/lib/facility-data";
+import { clubZone, createClosure, endClosure, logReading, reportProblem, saveLayout, setLocker, updateWorkOrder, type LayoutChange } from "@/lib/facility-data";
+import { wallTime } from "@/lib/facility";
 import { requirePerson } from "@/lib/session";
 
 const str = (f: FormData, k: string) => (typeof f.get(k) === "string" ? String(f.get(k)) : "");
 const back = (room: string, q: string) => redirect(`/facility?${new URLSearchParams({ ...(room ? { room } : {}), ...Object.fromEntries(new URLSearchParams(q)) })}`, RedirectType.replace);
-
-const offsetMin = (d: Date, tz: string) => {
-  const s = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "GMT";
-  const m = /GMT([+-])(\d{2}):(\d{2})/.exec(s);
-  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
-};
-/** "2026-12-19T09:00" (the form's datetime-local) read as wall time in the club's zone → Date. Right across a DST change. */
-function local(v: string, tz: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return null;
-  const naive = new Date(`${v}:00Z`);
-  if (isNaN(naive.getTime())) return null;
-  try {
-    let d = new Date(naive.getTime() - offsetMin(naive, tz) * 60000);
-    d = new Date(naive.getTime() - offsetMin(d, tz) * 60000);
-    return d;
-  } catch { return null; }
-}
 
 export async function reportAction(f: FormData) {
   const me = await requirePerson();
@@ -33,8 +17,10 @@ export async function reportAction(f: FormData) {
 
 export async function closeAction(f: FormData) {
   const me = await requirePerson();
-  const starts = local(str(f, "starts"), str(f, "tz")), open = str(f, "open") === "1";
-  const ends = open ? null : local(str(f, "ends"), str(f, "tz"));
+  // Wall times in the club's zone, looked up here rather than trusted from the form.
+  const tz = (await clubZone(me.id)) ?? "America/New_York";
+  const starts = wallTime(str(f, "starts"), tz) ?? null, open = str(f, "open") === "1";
+  const ends = open ? null : wallTime(str(f, "ends"), tz) ?? null;
   const wo = str(f, "workOrder");
   const r = !starts || (!open && !ends) ? "invalid" : await createClosure(me.id, { spaceId: str(f, "space"), startsAt: starts, endsAt: ends, reason: str(f, "reason"),
     ...(wo ? { workOrderNumber: Number(wo) } : {}) });
@@ -59,7 +45,8 @@ export async function readingAction(f: FormData) {
 
 export async function lockerAction(f: FormData) {
   const me = await requirePerson();
-  const r = await setLocker(me.id, str(f, "session"), str(f, "locker"), str(f, "label"));
+  const from = str(f, "from");
+  const r = await setLocker(me.id, str(f, "session"), str(f, "locker"), str(f, "label"), from || undefined);
   back(str(f, "space"), r === "ok" ? "locker=1" : `error=locker-${r}`);
 }
 
@@ -71,7 +58,7 @@ export async function workOrderAction(f: FormData) {
   const r = await updateWorkOrder(me.id, n, {
     ...(str(f, "status") ? { status: str(f, "status") } : {}),
     ...(str(f, "priority") ? { priority: str(f, "priority") } : {}),
-    ...(f.has("company") ? { assigneeCompany: assignee || null, assigneePersonId: null } : {}),
+    ...(f.has("company") ? { assigneeCompany: assignee || null } : {}),
     ...(f.has("cost") ? { costCents: cost === "" ? null : Math.round(Number(cost) * 100) } : {}),
     note: str(f, "note"),
   });

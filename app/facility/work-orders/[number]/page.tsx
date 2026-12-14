@@ -10,9 +10,9 @@ import { day, PRIORITY, WO_STATUS, WO_STATUS_BADGE } from "../../labels";
 
 export const dynamic = "force-dynamic";
 
-const TZ = "America/New_York";
-const localNow = (plusHours = 0) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+/** Now in the club's zone, as a datetime-local value. */
+const localNow = (tz: string, plusHours = 0) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .formatToParts(new Date(Date.now() + plusHours * 3600_000)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
@@ -64,7 +64,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
               <div className="rq-card">
                 {w.notes.map((n, i) => (
                   <div key={i} className="rq-stack fp-note">
-                    <span className="small muted">{n.by ?? "RINQ"} · {new Date(n.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ })}</span>
+                    <span className="small muted">{n.by ?? "RINQ"} · {new Date(n.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: w.tz })}</span>
                     <span className="fp-pre">{n.body}</span>
                   </div>
                 ))}
@@ -89,10 +89,10 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
               {!done && (
                 <form action={closeAction} className="rq-card rq-stack">
                   <span className="rq-label">{`Close ${w.space} for this work`}</span>
-                  <input type="hidden" name="space" value={w.spaceId} /><input type="hidden" name="tz" value={TZ} />
+                  <input type="hidden" name="space" value={w.spaceId} />
                   <input type="hidden" name="workOrder" value={w.number} /><input type="hidden" name="return" value={`/facility/work-orders/${w.number}`} />
-                  <label className="rq-field"><span className="rq-field__label">From</span><input className="rq-input" type="datetime-local" name="starts" required defaultValue={localNow()} /></label>
-                  <label className="rq-field"><span className="rq-field__label">Until</span><input className="rq-input" type="datetime-local" name="ends" defaultValue={localNow(4)} /></label>
+                  <label className="rq-field"><span className="rq-field__label">From</span><input className="rq-input" type="datetime-local" name="starts" required defaultValue={localNow(w.tz)} /></label>
+                  <label className="rq-field"><span className="rq-field__label">Until</span><input className="rq-input" type="datetime-local" name="ends" defaultValue={localNow(w.tz, 4)} /></label>
                   <label className="row small"><input type="checkbox" name="open" value="1" /> Until further notice</label>
                   <label className="rq-field"><span className="rq-field__label">Reason (families see this)</span><input className="rq-input" name="reason" required maxLength={200} /></label>
                   <span className="small muted">Sessions are cancelled, ticket holders refunded, and everyone affected gets one message.</span>

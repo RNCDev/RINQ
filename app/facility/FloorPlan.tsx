@@ -40,7 +40,8 @@ export function FloorPlan({ rooms, selected, canEdit }: { rooms: Room[]; selecte
   };
   const up = () => { drag.current = null; };
   const rename = (r: Room) => {
-    if (!editing) return;
+    // Rinks keep their names: public skating and the schedule find them by name.
+    if (!editing || r.type === "rink" || r.type === "half_rink") return;
     const name = window.prompt("Room name", box(r).name)?.trim();
     if (name) setBoxes((b) => ({ ...b, [r.id]: { ...box(r), name } }));
   };
@@ -89,7 +90,7 @@ export function FloorPlan({ rooms, selected, canEdit }: { rooms: Room[]; selecte
         <span className="grow" />
         {canEdit && !editing && <button type="button" className="rq-btn rq-btn--sm" onClick={() => setEditing(true)}>Edit layout</button>}
         {editing && <>
-          <span className="small muted">Drag to move, drag the corner to resize, double-click to rename.</span>
+          <span className="small muted">Drag to move, drag the corner to resize, double-click a room to rename it.</span>
           <button type="button" className="rq-btn rq-btn--sm" onClick={() => { setBoxes({}); setEditing(false); setError(""); }}>Cancel</button>
           <button type="button" className="rq-btn rq-btn--sm rq-btn--primary" disabled={!changed.length || pending} onClick={save}>{pending ? "Saving…" : `Save${changed.length ? ` ${changed.length}` : ""}`}</button>
         </>}

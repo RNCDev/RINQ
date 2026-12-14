@@ -87,6 +87,8 @@ export const scheduledSession = pgTable("scheduled_session", {
   minSignups: integer().notNull().default(0),
   activationCutoffAt: at(),
   cancelledReason: text(),
+  /** The closure that cancelled it. No foreign key: the mark stays when a closure that hasn't started is called off. */
+  cancelledByClosureId: uuid(),
   createdAt: createdAt(),
 }, (t) => [
   index().on(t.spaceId, t.startsAt),

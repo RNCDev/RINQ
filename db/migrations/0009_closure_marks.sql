@@ -1,0 +1,1 @@
+ALTER TABLE "scheduled_session" ADD COLUMN "cancelled_by_closure_id" uuid;

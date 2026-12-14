@@ -221,6 +221,12 @@ export async function facilityCatchUpFor(personId: string): Promise<void> {
 // ---------------------------------------------------------------------------------------------
 // Closures.
 
+/** The club's time zone, for reading the closure form's wall times. */
+export async function clubZone(personId: string): Promise<string | null> {
+  if (!isId(personId)) return null;
+  return (await orgOf(personId))?.tz ?? null;
+}
+
 export type ClosureInput = { spaceId: string; startsAt: Date; endsAt: Date | null; reason: string; workOrderNumber?: number };
 
 /**
@@ -266,7 +272,7 @@ export async function createClosure(viewerId: string, input: ClosureInput): Prom
     for (const h of hit) {
       const s = byId.get(h.id)!;
       const when = sessionWhen(new Date(s.startsAt), new Date(s.endsAt), o.tz);
-      await tx`update scheduled_session set status = 'cancelled', cancelled_reason = ${reason} where id = ${s.id}`;
+      await tx`update scheduled_session set status = 'cancelled', cancelled_reason = ${reason}, cancelled_by_closure_id = ${c.id} where id = ${s.id}`;
       await tx`delete from locker_assignment where session_id = ${s.id}`;
       const voided = await tx<{ buyer: string | null; cents: number }[]>`update ticket_order set status = 'void', voided_at = now(), voided_by_person_id = ${viewerId}
         where session_id = ${s.id} and status = 'valid' returning buyer_person_id as buyer, total_cents as cents`;
@@ -293,8 +299,10 @@ export async function createClosure(viewerId: string, input: ClosureInput): Prom
         select l.id, l.session_id as "sessionId", l.group_id as "groupId", l.label, l.starts_at as "startsAt", l.ends_at as "endsAt",
           s.title, s.starts_at as "sStart", s.ends_at as "sEnd"
         from locker_assignment l join scheduled_session s on s.id = l.session_id
-        where l.space_id = ${space.id} and l.ends_at > ${iso(startsAt)} and (${iso(endsAt)}::timestamptz is null or l.starts_at < ${iso(endsAt)}) order by l.starts_at`;
+        where l.space_id = ${space.id} and l.ends_at > ${iso(startsAt)} and (${iso(endsAt)}::timestamptz is null or l.starts_at < ${iso(endsAt)})
+          and s.status <> 'cancelled' and s.ends_at > ${iso(now)} order by l.starts_at`;
       const rooms = spaces.filter((s) => s.type === "locker_room" && !s.planned && s.id !== space.id);
+      const coachLines = new Map<string, string[]>();
       for (const m of moving) {
         const taken = (await tx<{ spaceId: string; startsAt: Date; endsAt: Date }[]>`
           select space_id as "spaceId", starts_at as "startsAt", ends_at as "endsAt" from locker_assignment
@@ -307,24 +315,33 @@ export async function createClosure(viewerId: string, input: ClosureInput): Prom
         else await tx`delete from locker_assignment where id = ${m.id}`;
         const toName = to ? spaces.find((r) => r.id === to.spaceId)!.name : null;
         const text = lockerMoveMessage({ session: `${m.title}, ${sessionWhen(new Date(m.sStart), new Date(m.sEnd), o.tz)}`, from: space.name, to: toName });
-        if (m.groupId) for (const coach of await coachesOf(tx, m.groupId)) await officeMessage(tx, o.org, coach, text);
+        if (m.groupId) for (const coach of await coachesOf(tx, m.groupId)) coachLines.set(coach, [...(coachLines.get(coach) ?? []), text]);
       }
+      // One message per coach, however many sessions moved.
+      for (const [coach, lines] of coachLines) await officeMessage(tx, o.org, coach, lines.join("\n"));
     }
     await audit(tx, o.org, viewerId, "facility.closure", "closure", c.id, { space: space.name, when, reason });
     return { id: c.id, cancelled: hit.length, refunded, messaged: tell.size };
   });
 }
 
-/** Ends a closure (reopens the space). Sessions it cancelled stay cancelled. */
+/**
+ * Ends a closure (reopens the space) or, if it hasn't started, calls it off (removes it). Sessions it cancelled
+ * stay cancelled. A closure that has already ended can't be ended again.
+ */
 export async function endClosure(viewerId: string, closureId: string, at: Date = new Date()): Promise<"ok" | "notfound"> {
   if (!isId(viewerId) || !isId(closureId) || !(await can(viewerId, "facility.manage"))) return "notfound";
   const o = await orgOf(viewerId);
   if (!o) return "notfound";
+  const when = iso(new Date(at));
   return sql.begin(async (tx) => {
-    const [c] = await tx<{ id: string; space: string }[]>`update closure c set ends_at = greatest(${iso(new Date(at))}, c.starts_at + interval '1 minute'), ended_by_person_id = ${viewerId}
-      from space s where s.id = c.space_id and c.id = ${closureId} and c.organization_id = ${o.org} returning c.id, s.name as space`;
-    if (!c) return "notfound" as const;
-    await audit(tx, o.org, viewerId, "facility.closure_end", "closure", c.id, { space: c.space });
+    const [c] = await tx<{ id: string; space: string; future: boolean; over: boolean }[]>`select c.id, s.name as space, c.starts_at > ${when} as future,
+        (c.ends_at is not null and c.ends_at <= ${when}) as over
+      from closure c join space s on s.id = c.space_id where c.id = ${closureId} and c.organization_id = ${o.org} for update of c`;
+    if (!c || c.over) return "notfound" as const;
+    if (c.future) await tx`delete from closure where id = ${c.id}`;
+    else await tx`update closure set ends_at = greatest(${when}::timestamptz, starts_at + interval '1 minute'), ended_by_person_id = ${viewerId} where id = ${c.id}`;
+    await audit(tx, o.org, viewerId, "facility.closure_end", "closure", c.id, { space: c.space, ...(c.future ? { calledOff: true } : {}) });
     return "ok" as const;
   });
 }
@@ -373,7 +390,7 @@ export async function myReports(personId: string): Promise<WorkOrderRow[]> {
   return [...await sql<WorkOrderRow[]>`select ${WO_COLS} from ${WO_FROM} where w.reporter_person_id = ${personId} ${WO_ORDER}`];
 }
 
-export type WorkOrderDetail = WorkOrderRow & { description: string; canManage: boolean; notes: { by: string | null; body: string; at: Date }[];
+export type WorkOrderDetail = WorkOrderRow & { description: string; canManage: boolean; tz: string; notes: { by: string | null; body: string; at: Date }[];
   closures: { id: string; when: string; reason: string; open: boolean }[] };
 
 /** One work order, for staff who manage the facility or the person who reported it. */
@@ -391,7 +408,7 @@ export async function workOrder(viewerId: string, number: number): Promise<WorkO
     from closure where work_order_id = ${w.id} order by starts_at`).map((c) => ({ id: c.id, reason: c.reason, when: closureWhen(new Date(c.startsAt), c.endsAt ? new Date(c.endsAt) : null, o.tz),
       open: !c.endsAt || new Date(c.endsAt) > new Date() }));
   const { id: _id, reporterId: _r, ...row } = w;
-  return { ...row, canManage, notes: [...notes], closures };
+  return { ...row, canManage, tz: o.tz, notes: [...notes], closures };
 }
 
 export type WorkOrderChange = { status?: string; priority?: string; assigneePersonId?: string | null; assigneeCompany?: string | null; costCents?: number | null; note?: string };
@@ -408,8 +425,10 @@ export async function updateWorkOrder(viewerId: string, number: number, change: 
   const note = (change.note ?? "").trim();
   if (note.length > 2000) return "invalid";
   return sql.begin(async (tx) => {
-    const [w] = await tx<{ id: string; title: string; status: string; reporter: string | null; planId: string | null; equipmentId: string | null }[]>`
-      select id, title, status, reporter_person_id as reporter, maintenance_plan_id as "planId", equipment_id as "equipmentId"
+    const [w] = await tx<{ id: string; title: string; status: string; reporter: string | null; planId: string | null; equipmentId: string | null;
+      priority: string; company: string | null; person: string | null; cost: number | null }[]>`
+      select id, title, status, reporter_person_id as reporter, maintenance_plan_id as "planId", equipment_id as "equipmentId",
+        priority, assignee_company as company, assignee_person_id as person, cost_cents as cost
       from work_order where organization_id = ${o.org} and number = ${number} for update`;
     if (!w) return "notfound" as const;
     if (change.assigneePersonId) {
@@ -425,14 +444,18 @@ export async function updateWorkOrder(viewerId: string, number: number, change: 
         if (w.planId) await tx`update maintenance_plan set last_done_at = now(), last_done_hours = ${w.equipmentId ? await latestHours(tx, w.equipmentId) : null} where id = ${w.planId}`;
       }
     }
-    if (change.priority !== undefined) { await tx`update work_order set priority = ${change.priority} where id = ${w.id}`; what.push(`priority ${change.priority}`); }
-    if (change.assigneePersonId !== undefined || company !== undefined) {
-      await tx`update work_order set assignee_person_id = ${change.assigneePersonId ?? null}, assignee_company = ${company ?? null} where id = ${w.id}`;
-      const [who] = await tx<{ n: string | null }[]>`select coalesce(nullif(concat_ws(' ', p.first_name, p.last_name), ''), ${company ?? null}) as n from (select 1) x
-        left join person p on p.id = ${change.assigneePersonId ?? null}`;
+    if (change.priority !== undefined && change.priority !== w.priority) { await tx`update work_order set priority = ${change.priority} where id = ${w.id}`; what.push(`priority ${change.priority}`); }
+    // A form posts every field: change (and log) only the ones that differ.
+    const personChanged = change.assigneePersonId !== undefined && change.assigneePersonId !== w.person;
+    const companyChanged = company !== undefined && company !== w.company;
+    if (personChanged || companyChanged) {
+      const person = personChanged ? change.assigneePersonId ?? null : company ? null : w.person;
+      await tx`update work_order set assignee_person_id = ${person}, assignee_company = ${companyChanged ? company ?? null : w.company} where id = ${w.id}`;
+      const [who] = await tx<{ n: string | null }[]>`select coalesce(nullif(concat_ws(' ', p.first_name, p.last_name), ''), ${companyChanged ? company ?? null : w.company}) as n from (select 1) x
+        left join person p on p.id = ${person}`;
       what.push(who?.n ? `assigned to ${who.n}` : "unassigned");
     }
-    if (change.costCents !== undefined) { await tx`update work_order set cost_cents = ${change.costCents} where id = ${w.id}`; what.push("cost updated"); }
+    if (change.costCents !== undefined && change.costCents !== w.cost) { await tx`update work_order set cost_cents = ${change.costCents} where id = ${w.id}`; what.push("cost updated"); }
     if (note) { await tx`insert into work_order_note (organization_id, work_order_id, author_person_id, body) values (${o.org}, ${w.id}, ${viewerId}, ${note})`; what.push("note added"); }
     if (!what.length) return "ok" as const;
     await tx`update work_order set updated_at = now() where id = ${w.id}`;
@@ -476,6 +499,13 @@ export async function saveLayout(viewerId: string, rooms: LayoutChange[]): Promi
     const w = Math.round(Math.min(GRID.w, Math.max(10, r.w))), h = Math.round(Math.min(GRID.h, Math.max(10, r.h)));
     clean.push({ id: r.id, w, h, x: Math.round(Math.min(GRID.w - w, Math.max(0, r.x))), y: Math.round(Math.min(GRID.h - h, Math.max(0, r.y))), name });
   }
+  const renamed = clean.filter((r) => r.name !== undefined);
+  if (renamed.length) {
+    // Rinks keep their names: public skating and the schedule find the rink by name.
+    const rinks = await sql<{ id: string; name: string }[]>`select s.id, s.name from space s join space_type t on t.id = s.space_type_id
+      where s.id = any(${renamed.map((r) => r.id)}::uuid[]) and t.key in ('rink', 'half_rink')`;
+    if (rinks.some((k) => renamed.find((r) => r.id === k.id)?.name !== k.name)) return "invalid";
+  }
   return sql.begin(async (tx) => {
     for (const r of clean) {
       const [hit] = await tx<{ id: string }[]>`update space set attributes = coalesce(attributes, '{}'::jsonb) || ${JSON.stringify({ x: r.x, y: r.y, w: r.w, h: r.h, guess: false })}::jsonb,
@@ -488,8 +518,13 @@ export async function saveLayout(viewerId: string, rooms: LayoutChange[]): Promi
 }
 
 /** Gives a locker room to a team or group for a session (staff). */
-export async function setLocker(viewerId: string, sessionId: string, spaceId: string, label: string): Promise<"ok" | "notfound" | "taken" | "invalid"> {
+/**
+ * Gives a session a locker room. With `fromSpaceId`, moves the assignment in that room (its team and label stay);
+ * without, adds one under `label`, replacing that label's other room for the session.
+ */
+export async function setLocker(viewerId: string, sessionId: string, spaceId: string, label: string, fromSpaceId?: string): Promise<"ok" | "notfound" | "taken" | "invalid"> {
   if (!isId(viewerId) || !isId(sessionId) || !isId(spaceId) || !(await can(viewerId, "facility.manage"))) return "notfound";
+  if (fromSpaceId !== undefined && !isId(fromSpaceId)) return "notfound";
   const o = await orgOf(viewerId);
   if (!o) return "notfound";
   const name = (label ?? "").trim();
@@ -502,12 +537,20 @@ export async function setLocker(viewerId: string, sessionId: string, spaceId: st
     const [clash] = await tx`select 1 from locker_assignment where space_id = ${spaceId} and session_id <> ${sessionId} and starts_at < ${s.b} and ends_at > ${s.a}
       union all select 1 from closure where space_id = ${spaceId} and starts_at < ${s.b} and (ends_at is null or ends_at > ${s.a})`;
     if (clash) return "taken" as const;
+    if (fromSpaceId) {
+      if (fromSpaceId === spaceId) return "ok" as const;
+      const [m] = await tx<{ id: string; label: string }[]>`update locker_assignment set space_id = ${spaceId}, source = 'manual'
+        where session_id = ${sessionId} and space_id = ${fromSpaceId} and organization_id = ${o.org} returning id, label`;
+      if (!m) return "notfound" as const;
+      await audit(tx, o.org, viewerId, "facility.locker", "locker_assignment", m.id, { room: room.name, label: m.label, session: s.title });
+      return "ok" as const;
+    }
     // A change, not an extra room: whoever had this label for the session gives up their old room.
     const [prev] = await tx<{ groupId: string | null }[]>`delete from locker_assignment where session_id = ${sessionId} and label = ${name} and space_id <> ${spaceId}
       returning group_id as "groupId"`;
     const [l] = await tx<{ id: string }[]>`insert into locker_assignment (organization_id, session_id, space_id, group_id, label, starts_at, ends_at, source)
       values (${o.org}, ${sessionId}, ${spaceId}, ${prev?.groupId ?? null}, ${name}, ${s.a}, ${s.b}, 'manual')
-      on conflict (session_id, space_id) do update set label = excluded.label, source = 'manual' returning id`;
+      on conflict (session_id, space_id) do update set label = excluded.label, group_id = coalesce(excluded.group_id, locker_assignment.group_id), source = 'manual' returning id`;
     await audit(tx, o.org, viewerId, "facility.locker", "locker_assignment", l.id, { room: room.name, label: name, session: s.title });
     return "ok" as const;
   });
@@ -524,6 +567,8 @@ export type RoomPanel = {
   closures: { id: string; when: string; reason: string; now: boolean }[];
   equipment: { id: string; name: string; readings: { key: string; label: string; unit: string; value: number | null; at: Date | null; flagged: boolean }[] }[];
   lockerRooms: { id: string; name: string }[];
+  /** Today's live sessions here and their locker rooms: one row per assignment, or one with no room. */
+  lockerRows: { sessionId: string; title: string; when: string; spaceId: string | null; room: string | null; label: string }[];
 };
 export type FacilityView = { rooms: Room[]; canManage: boolean; panel: RoomPanel | null; openWorkOrders: number; tz: string };
 
@@ -597,7 +642,19 @@ export async function facilityView(viewerId: string, roomId?: string): Promise<F
         closures: closures.map((c) => ({ id: c.id, reason: c.reason, now: c.now, when: closureWhen(new Date(c.a), c.b ? new Date(c.b) : null, o.tz) })),
         equipment: eq,
         lockerRooms: [...lockerRooms],
+        lockerRows: [],
       };
+      const live = sessions.filter((x) => x.status !== "cancelled");
+      if (live.length) {
+        const held = await sql<{ sessionId: string; spaceId: string; room: string; label: string }[]>`select l.session_id as "sessionId", l.space_id as "spaceId", s.name as room, l.label
+          from locker_assignment l join space s on s.id = l.space_id where l.session_id = any(${live.map((x) => x.id)}::uuid[]) order by s.name`;
+        panel.lockerRows = live.flatMap((x): RoomPanel["lockerRows"] => {
+          const when = sessionWhen(new Date(x.a), new Date(x.b), o.tz);
+          const mine = held.filter((h) => h.sessionId === x.id);
+          return mine.length ? mine.map((h) => ({ sessionId: x.id, title: x.title, when, spaceId: h.spaceId, room: h.room, label: h.label }))
+            : [{ sessionId: x.id, title: x.title, when, spaceId: null, room: null, label: x.title }];
+        });
+      }
     }
   }
   return { rooms, canManage, panel, openWorkOrders: latest[0]?.n ?? 0, tz: o.tz };
