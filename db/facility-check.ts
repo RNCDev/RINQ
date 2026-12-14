@@ -45,6 +45,8 @@ async function schemaChecks() {
 async function rulesChecks() {
   const F = await import("../lib/facility");
   const T = (hm: string, day = "2026-12-19") => new Date(`${day}T${hm}:00-05:00`);
+  ok("room-state: a half closed now marks the rink for attention, not out of service",
+    F.roomState({ closedNow: false, openWorkOrders: 0, flagged: false, inUse: false, partClosed: true } as Parameters<typeof F.roomState>[0]) === "work");
   const wt = (v: string, tz: string) => (typeof F.wallTime === "function" ? F.wallTime(v, tz)?.toISOString() : "missing");
   ok("wall-time: 9 am in Los Angeles is 17:00 UTC", wt("2026-12-19T09:00", "America/Los_Angeles") === "2026-12-19T17:00:00.000Z", String(wt("2026-12-19T09:00", "America/Los_Angeles")));
   ok("wall-time: noon after the spring change in Philadelphia is 16:00 UTC", wt("2027-03-14T12:00", "America/New_York") === "2027-03-14T16:00:00.000Z");
@@ -330,6 +332,17 @@ async function dataChecks() {
       && d1.messaged === d2.messaged, JSON.stringify([d1, d2]));
     ok("double-submit: the guardian hears once", (await inbox(guardian)).length - seenG === 1);
     void s10;
+
+    // A half of the rink: the panel offers it, and a closure of it shows on the rink's panel.
+    const [half] = await sql<{ id: string }[]>`insert into space (organization_id, facility_id, space_type_id, name, parent_space_id)
+      values (${org.id}, ${fac.id}, ${await typeId("half_rink")}, ${TAG + " ice, east half"}, ${ice.id}) returning id`;
+    const pv = await D.facilityView(admin, ice.id);
+    ok("half: the rink's panel offers its halves", (pv?.panel as { parts?: { id: string }[] } | undefined)?.parts?.some((x) => x.id === half.id) === true, JSON.stringify((pv?.panel as { parts?: unknown })?.parts));
+    const hc = await D.createClosure(admin, { spaceId: half.id, startsAt: new Date(Date.now() - H), endsAt: new Date(Date.now() + H), reason: "nets up" });
+    const pv2 = await D.facilityView(admin, ice.id);
+    const shown = pv2?.panel?.closures.find((x) => typeof hc === "object" && x.id === hc.id) as { space?: string } | undefined;
+    ok("half: its closure shows on the rink's panel, named", shown?.space === TAG + " ice, east half", JSON.stringify(pv2?.panel?.closures));
+    if (typeof hc === "object") await D.endClosure(admin, hc.id);
 
     // Rinks keep their names (public skating and the schedule find them by name).
     const renamed = await D.saveLayout(admin, [{ id: ice.id, x: 0, y: 0, w: 10, h: 10, name: TAG + " ice palace" }]);

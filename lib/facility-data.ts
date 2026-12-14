@@ -576,7 +576,10 @@ export type RoomPanel = {
   room: Room;
   today: { title: string; when: string; kind: "session" | "locker"; cancelled: boolean; sessionId: string }[];
   workOrders: { number: number; title: string; status: string; priority: string }[];
-  closures: { id: string; when: string; reason: string; now: boolean }[];
+  /** On this room, the room it's part of, or one of its parts (space names which). */
+  closures: { id: string; when: string; reason: string; now: boolean; space: string }[];
+  /** Its parts (a rink's halves), which can be closed on their own. */
+  parts: { id: string; name: string }[];
   equipment: { id: string; name: string; readings: { key: string; label: string; unit: string; value: number | null; at: Date | null; flagged: boolean }[] }[];
   lockerRooms: { id: string; name: string }[];
   /** Today's live sessions here and their locker rooms: one row per assignment, or one with no room. */
@@ -589,7 +592,7 @@ export async function facilityView(viewerId: string, roomId?: string): Promise<F
   const o = await orgOf(viewerId);
   if (!o) return null;
   const canManage = await can(viewerId, "facility.manage");
-  const [rows, closedNow, wo, flagged, busy, latest] = await Promise.all([
+  const [rows, closedNow, wo, flagged, busy, latest, partClosedNow] = await Promise.all([
     sql<(Omit<Room, "state"> & { parentId: string | null })[]>`
       select s.id, s.name, t.key as type, (s.attributes->>'floor')::int as floor, (s.attributes->>'x')::int as x, (s.attributes->>'y')::int as y,
         (s.attributes->>'w')::int as w, (s.attributes->>'h')::int as h, coalesce((s.attributes->>'guess')::boolean, false) as guess,
@@ -605,10 +608,12 @@ export async function facilityView(viewerId: string, roomId?: string): Promise<F
       where s.organization_id = ${o.org} and s.status <> 'cancelled' and s.starts_at <= now() and s.ends_at > now()
       union select space_id from locker_assignment where organization_id = ${o.org} and starts_at <= now() and ends_at > now()`,
     sql<{ n: number }[]>`select count(*)::int n from work_order where organization_id = ${o.org} and status not in ('done', 'cancelled')`,
+    sql<{ id: string }[]>`select distinct sp.parent_space_id id from space sp join closure c on c.space_id = sp.id
+      where sp.organization_id = ${o.org} and sp.parent_space_id is not null and c.starts_at <= now() and (c.ends_at is null or c.ends_at > now())`,
   ]);
   const has = (list: readonly { id: string }[], id: string) => list.some((x) => x.id === id);
   const rooms: Room[] = rows.map(({ parentId: _p, ...r }) => ({ ...r, floor: (r.floor === 2 ? 2 : 1) as 1 | 2, state: roomState({
-    closedNow: has(closedNow, r.id), openWorkOrders: wo.find((x) => x.id === r.id)?.n ?? 0, flagged: has(flagged, r.id), inUse: has(busy, r.id) }) }));
+    closedNow: has(closedNow, r.id), openWorkOrders: wo.find((x) => x.id === r.id)?.n ?? 0, flagged: has(flagged, r.id), inUse: has(busy, r.id), partClosed: has(partClosedNow, r.id) }) }));
   let panel: RoomPanel | null = null;
   if (isId(roomId)) {
     const [room] = await sql<(Omit<Room, "state" | "floor" | "x" | "y" | "w" | "h"> & { floor: number | null; x: number | null; y: number | null; w: number | null; h: number | null })[]>`
@@ -628,8 +633,10 @@ export async function facilityView(viewerId: string, roomId?: string): Promise<F
           join scheduled_session s on s.id = l.session_id where l.space_id = ${room.id} and l.starts_at < ${dayStart} + interval '1 day' and l.ends_at > ${dayStart} order by l.starts_at`,
         sql<{ number: number; title: string; status: string; priority: string }[]>`select w.number, w.title, w.status, w.priority from work_order w
           where w.space_id = ${room.id} and w.status not in ('done', 'cancelled') order by (w.priority = 'urgent') desc, w.number desc`,
-        sql<{ id: string; a: Date; b: Date | null; reason: string; now: boolean }[]>`select c.id, c.starts_at a, c.ends_at b, c.reason, c.starts_at <= now() as now from closure c
-          where (c.space_id = ${room.id} or c.space_id = (select parent_space_id from space where id = ${room.id})) and (c.ends_at is null or c.ends_at > now()) order by c.starts_at`,
+        sql<{ id: string; a: Date; b: Date | null; reason: string; now: boolean; space: string }[]>`select c.id, c.starts_at a, c.ends_at b, c.reason, c.starts_at <= now() as now, cs.name as space
+          from closure c join space cs on cs.id = c.space_id
+          where (c.space_id = ${room.id} or c.space_id = (select parent_space_id from space where id = ${room.id}) or cs.parent_space_id = ${room.id})
+            and (c.ends_at is null or c.ends_at > now()) order by c.starts_at`,
         sql<{ id: string; name: string; readings: Readings }[]>`select id, name, readings from equipment where space_id = ${room.id} order by name`,
         sql<{ id: string; name: string }[]>`select s.id, s.name from space s join space_type t on t.id = s.space_type_id
           where s.organization_id = ${o.org} and t.key = 'locker_room' and not coalesce((s.attributes->>'planned')::boolean, false) order by s.name`,
@@ -651,10 +658,11 @@ export async function facilityView(viewerId: string, roomId?: string): Promise<F
           ...lockers.map((l) => ({ title: `${l.label} (${l.title})`, when: sessionWhen(new Date(l.a), new Date(l.b), o.tz), kind: "locker" as const, cancelled: false, sessionId: l.sessionId })),
         ],
         workOrders: [...orders],
-        closures: closures.map((c) => ({ id: c.id, reason: c.reason, now: c.now, when: closureWhen(new Date(c.a), c.b ? new Date(c.b) : null, o.tz) })),
+        closures: closures.map((c) => ({ id: c.id, reason: c.reason, now: c.now, space: c.space, when: closureWhen(new Date(c.a), c.b ? new Date(c.b) : null, o.tz) })),
         equipment: eq,
         lockerRooms: [...lockerRooms],
         lockerRows: [],
+        parts: [...await sql<{ id: string; name: string }[]>`select id, name from space where parent_space_id = ${room.id} order by name`],
       };
       const live = sessions.filter((x) => x.status !== "cancelled");
       if (live.length) {

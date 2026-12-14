@@ -22,7 +22,7 @@ export async function closeAction(f: FormData) {
   const starts = wallTime(str(f, "starts"), tz) ?? null, open = str(f, "open") === "1";
   const ends = open ? null : wallTime(str(f, "ends"), tz) ?? null;
   const wo = str(f, "workOrder");
-  const r = !starts || (!open && !ends) ? "invalid" : await createClosure(me.id, { spaceId: str(f, "space"), startsAt: starts, endsAt: ends, reason: str(f, "reason"),
+  const r = !starts || (!open && !ends) ? "invalid" : await createClosure(me.id, { spaceId: str(f, "part") || str(f, "space"), startsAt: starts, endsAt: ends, reason: str(f, "reason"),
     ...(wo ? { workOrderNumber: Number(wo) } : {}) });
   const to = str(f, "return");
   const q = typeof r === "object" ? `closed=${r.cancelled}.${r.refunded}.${r.messaged}` : "error=closure";

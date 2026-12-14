@@ -31,9 +31,10 @@ export function affected(spaces: Space[], sessions: Sess[], c: { spaceId: string
     && s.endsAt > c.startsAt && (c.endsAt === null || s.startsAt < c.endsAt));
 }
 
-export function roomState(i: { closedNow: boolean; openWorkOrders: number; flagged: boolean; inUse: boolean }): RoomState {
+/** partClosed: part of the room (a rink half) is closed now: it needs attention, but isn't out of service. */
+export function roomState(i: { closedNow: boolean; openWorkOrders: number; flagged: boolean; inUse: boolean; partClosed?: boolean }): RoomState {
   if (i.closedNow) return "closed";
-  if (i.openWorkOrders > 0 || i.flagged) return "work";
+  if (i.openWorkOrders > 0 || i.flagged || i.partClosed) return "work";
   return i.inUse ? "busy" : "ok";
 }
 
