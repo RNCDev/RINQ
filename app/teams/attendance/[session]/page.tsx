@@ -48,7 +48,7 @@ export default async function AttendancePage({ params, searchParams }: { params:
                   return (
                     <tr key={r.id}>
                       <td>{r.name}{r.demo && <span className="rq-badge" style={{ marginLeft: 8 }}>demo</span>}</td>
-                      <td className="small">{r.answer ? ANSWER_TEXT[r.answer] : <span className="muted">No reply</span>}{r.note ? ` · “${r.note}”` : ""}</td>
+                      <td className="small">{r.answer ? ANSWER_TEXT[r.answer] : <span className="muted">No reply</span>}{r.note ? ` · “${r.note}”` : ""}{r.answerDemo ? " · demo" : ""}</td>
                       {MARKS.map(([m, l]) => (
                         <td key={m} className="rq-num">
                           <input type="radio" name={`mark_${r.id}`} value={m} defaultChecked={pick === m} required disabled={!sh.open} aria-label={`${r.name}: ${l}`} />

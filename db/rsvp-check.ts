@@ -152,6 +152,9 @@ async function rulesChecks() {
     const sh = await R.sheet(coach, recent);
     ok("the sheet suggests from the answers", sh?.rows.find((r) => r.id === kid)?.suggested === "present" && sh?.rows.find((r) => r.id === adult)?.suggested === "excused" && sh.open);
     ok("a parent gets no sheet", (await R.sheet(g, recent)) === null);
+    await sql`update session_participant set rsvp_demo = true where session_id = ${recent} and person_id = ${adult}`;
+    const shd = await R.sheet(coach, recent);
+    ok("the sheet labels a demo answer", shd?.rows.find((r) => r.id === adult)?.answerDemo === true && shd?.rows.find((r) => r.id === kid)?.answerDemo === false);
     ok("a save missing a player is refused", (await R.takeAttendance(coach, recent, { [kid]: "present" })) === "invalid" && (await row(recent, kid))?.attendance === null);
     ok("a save with an extra person is refused", (await R.takeAttendance(coach, recent, { [kid]: "present", [adult]: "excused", [outsider]: "present" })) === "invalid");
     ok("an unknown mark is refused", (await R.takeAttendance(coach, recent, { [kid]: "__proto__" as never, [adult]: "excused" })) === "invalid");
@@ -168,6 +171,9 @@ async function rulesChecks() {
     ok("season record", rec.get(kid)?.absent === 1 && rec.get(kid)?.present === 0 && rec.get(adult)?.excused === 1);
     const fam = await R.myAnswers(g);
     ok("the family sees the mark", fam.some((s) => s.id === recent && s.people.some((p) => p.id === kid && p.attendance === "absent")));
+    ok("a real mark isn't labelled demo for the family", fam.some((s) => s.id === recent && s.people.some((p) => p.id === kid && p.attendanceDemo === false)));
+    await sql`update session_participant set attendance_demo = true where session_id = ${recent} and person_id = ${kid}`;
+    ok("the family sees a demo mark labelled", (await R.myAnswers(g)).some((s) => s.id === recent && s.people.some((p) => p.id === kid && p.attendanceDemo === true)));
   } finally {
     await sql`delete from audit_event where actor_person_id = any(${made.people}) and at >= ${started}::timestamptz`;
     const convs = (await sql<{ id: string }[]>`select id from conversation where group_id = any(${made.groups}) or person_id = any(${made.people})`).map((c) => c.id);

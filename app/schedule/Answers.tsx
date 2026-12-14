@@ -37,7 +37,7 @@ export function Answers({ sessions, back, label }: { sessions: FamilySession[]; 
             <div key={p.id} className="rsvp__person">
               <span className="rsvp__who">{p.name.split(" ")[0]}</span>
               {s.past
-                ? <span className="small muted">{p.attendance ? MARK_TEXT[p.attendance] : p.answer ? `${ANSWER_TEXT[p.answer]} · answers closed` : "Answers closed"}</span>
+                ? <span className="small muted">{p.attendance ? `${MARK_TEXT[p.attendance]}${p.attendanceDemo ? " · demo" : ""}` : p.answer ? `${ANSWER_TEXT[p.answer]} · answers closed` : "Answers closed"}</span>
                 : <AnswerForm sessionId={s.id} personId={p.id} current={p.answer} note={p.note} back={back} />}
             </div>
           ))}

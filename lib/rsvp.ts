@@ -76,7 +76,7 @@ async function isCoach(viewerId: string, groups: string[]) {
 // ---------- families ----------
 
 export type FamilySession = { id: string; title: string; day: string; startMin: number; space: string; past: boolean;
-  people: { id: string; name: string; answer: Answer | null; note: string | null; attendance: Mark | null }[] };
+  people: { id: string; name: string; answer: Answer | null; note: string | null; attendance: Mark | null; attendanceDemo: boolean }[] };
 
 /** Team sessions for the viewer and the minors they're a guardian of: the next `days` days, and the last week's marked ones. */
 export async function myAnswers(viewerId: string, days = 7): Promise<FamilySession[]> {
@@ -86,11 +86,11 @@ export async function myAnswers(viewerId: string, days = 7): Promise<FamilySessi
     union
     select p.id, ${NAME} from guardianship g join person p on p.id = g.minor_person_id where g.guardian_person_id = ${viewerId} and g.ended_at is null`;
   const ids = people.map((p) => p.id);
-  const rows = await sql<(Omit<FamilySession, "people"> & { person: string; answer: Answer | null; note: string | null; attendance: Mark | null })[]>`
+  const rows = await sql<(Omit<FamilySession, "people"> & { person: string; answer: Answer | null; note: string | null; attendance: Mark | null; attendanceDemo: boolean })[]>`
     select s.id, s.title, sp.name as space, s.starts_at <= now() as past,
       to_char(s.starts_at at time zone o.timezone, 'YYYY-MM-DD') as day,
       (extract(hour from s.starts_at at time zone o.timezone) * 60 + extract(minute from s.starts_at at time zone o.timezone))::int as "startMin",
-      gm.person_id as person, x.rsvp::text as answer, x.rsvp_note as note, x.attendance::text as attendance
+      gm.person_id as person, x.rsvp::text as answer, x.rsvp_note as note, x.attendance::text as attendance, coalesce(x.attendance_demo, false) as "attendanceDemo"
     from scheduled_session s join allocation a on a.id = s.allocation_id join space sp on sp.id = s.space_id join organization o on o.id = s.organization_id
     join session_eligible_group e on e.session_id = s.id
     join group_member gm on gm.group_id = e.group_id and gm.person_id = any(${ids}::uuid[]) and (gm.ends_on is null or gm.ends_on >= current_date)
@@ -104,7 +104,7 @@ export async function myAnswers(viewerId: string, days = 7): Promise<FamilySessi
   for (const r of rows) {
     let s = out.find((x) => x.id === r.id);
     if (!s) out.push((s = { id: r.id, title: r.title, day: r.day, startMin: r.startMin, space: r.space, past: r.past, people: [] }));
-    if (!s.people.some((p) => p.id === r.person)) s.people.push({ id: r.person, name: name.get(r.person) ?? "", answer: r.answer, note: r.note, attendance: r.attendance });
+    if (!s.people.some((p) => p.id === r.person)) s.people.push({ id: r.person, name: name.get(r.person) ?? "", answer: r.answer, note: r.note, attendance: r.attendance, attendanceDemo: r.attendanceDemo && r.attendance !== null });
   }
   return out;
 }
@@ -184,7 +184,7 @@ export async function nudge(viewerId: string, sessionId: string): Promise<Code |
 }
 
 export type Sheet = { id: string; title: string; day: string; startMin: number; open: boolean; taken: boolean;
-  rows: { id: string; name: string; answer: Answer | null; note: string | null; mark: Mark | null; suggested: Mark | null; demo: boolean }[] };
+  rows: { id: string; name: string; answer: Answer | null; note: string | null; mark: Mark | null; suggested: Mark | null; demo: boolean; answerDemo: boolean }[] };
 
 export async function sheet(viewerId: string, sessionId: string): Promise<Sheet | null> {
   if (!isId(viewerId)) return null;
@@ -194,7 +194,7 @@ export async function sheet(viewerId: string, sessionId: string): Promise<Sheet 
   return {
     id: s.id, title: s.title, day: s.day, startMin: s.startMin, open: s.open, taken: rows.some((r) => r.mark !== null),
     rows: rows.map((r) => ({
-      id: r.id, name: r.name, answer: r.answer, note: r.note, mark: r.mark, demo: r.attendanceDemo && r.mark !== null,
+      id: r.id, name: r.name, answer: r.answer, note: r.note, mark: r.mark, demo: r.attendanceDemo && r.mark !== null, answerDemo: r.rsvpDemo && r.answer !== null,
       suggested: r.answer === "going" || r.answer === "maybe" ? "present" : r.answer === "not_going" ? "excused" : null,
     })),
   };
