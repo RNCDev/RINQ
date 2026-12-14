@@ -248,7 +248,8 @@ async function seedFacility(personIds: string[]) {
     const [sat] = await sql<{ a: string; b: string }[]>`with d as (select (now() at time zone ${tz})::date as today)
       select ((today + (7 - extract(dow from today)::int + 6) % 7 + case when extract(dow from today) = 6 then 7 else 0 end) + time '09:00') at time zone ${tz} as a,
         ((today + (7 - extract(dow from today)::int + 6) % 7 + case when extract(dow from today) = 6 then 7 else 0 end) + time '17:00') at time zone ${tz} as b from d`;
-    await createClosure(admin.id, { spaceId: rink, startsAt: new Date(sat.a), endsAt: new Date(sat.b), reason: "the ice resurfacer is being repaired", workOrderNumber: 41 });
+    const closed = await createClosure(admin.id, { spaceId: rink, startsAt: new Date(sat.a), endsAt: new Date(sat.b), reason: "the ice resurfacer is being repaired", workOrderNumber: 41 });
+    if (typeof closed !== "object") throw new Error(`Demo reset: closing the rink failed (${closed})`);
     await facilityCatchUp(org);
   }
 }
