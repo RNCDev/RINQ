@@ -87,3 +87,17 @@ export const payment = pgTable("payment", {
   processorRef: text(),
   createdAt: createdAt(),
 }, (t) => [index().on(t.billingAccountId), check("payment_positive", sql`${t.amountCents} > 0`)]);
+
+/**
+ * A reminder or pause notice sent for an account on a day (lib/billing-data.ts). One per
+ * account, kind and day, so catching up twice never sends twice.
+ */
+export const billingNotice = pgTable("billing_notice", {
+  id: id(),
+  organizationId: organizationId(),
+  billingAccountId: uuid().notNull().references(() => billingAccount.id),
+  /** "reminder" or "paused". */
+  kind: text().notNull(),
+  day: date().notNull(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex().on(t.billingAccountId, t.kind, t.day)]);

@@ -276,6 +276,7 @@ export function describe(e: Pick<Ev, "action" | "before" | "after">): string {
     case "tickets.void": return `voided ticket ${a.code} for ${q(a.title)} on ${a.day}`;
     case "tickets.series": return `changed ${a.name}: ${a.changes}`;
     case "tickets.override": return `changed tickets for ${q(a.title)} on ${a.day}: ${a.changes}`;
+    case "billing.standing": return `${a.account}: ${a.label}`;
     case "accounting.export": return `exported ${a.file} for ${a.range} for QuickBooks`;
     case "accounting.mapping": return `mapped ${a.label} to ${q(a.account)}`;
     case "attendance.take": return `took attendance for ${q(a.title)} on ${a.day} (${a.present} present, ${a.absent} absent, ${a.excused} excused)`;
@@ -293,7 +294,7 @@ export async function changeLog(orgId: string, limit = 100, roleId?: string): Pr
       and (${roleId ?? null}::uuid is null or e.entity_id = ${roleId ?? null}::uuid
         or e.entity_id in (select id from role_assignment where role_type_id = ${roleId ?? null}::uuid))
     order by e.at desc limit ${limit}`;
-  return rows.map((e) => ({ id: e.id, at: e.at, actor: e.actor ?? "Someone", text: describe(e) }));
+  return rows.map((e) => ({ id: e.id, at: e.at, actor: e.actor ?? (e.action.startsWith("billing.") ? "RINQ" : "Someone"), text: describe(e) }));
 }
 
 /** A person's name, if they're in the organization (for the Assign form's picked person). */
