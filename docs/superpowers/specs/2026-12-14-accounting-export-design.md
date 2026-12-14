@@ -236,9 +236,10 @@ Rules:
 - **Default range.** The demo seed dates rows relative to today (charges 3–40 days ago,
   tickets within ±14 days), not fixed to Nov–Dec 2026. "Last month" would show almost
   nothing, so the default range is the last 30 days through today.
-- **Categories.** Every charge RINQ makes has channel `demo`, so the channel rule never
-  fires. A description prefix of "Snack bar" or "Pro shop" wins over the offering kind.
-  After that comes the offering kind, then "Other charges".
+- **Categories.** A channel of `snack_bar` or `pro_shop`, or a description starting
+  "Snack bar" or "Pro shop", wins over the offering kind. After that comes the offering
+  kind, then "Other charges". Charges made in the app have channel `demo`, so for those
+  only the description tells. The seed's charges use the channels.
 - **Permission rollout.** `accounts.export` goes to existing Club admin roles through a
   migration insert, as 0005 did for `tickets.manage`. `ensureDefaultRoles` alone won't do
   it.
