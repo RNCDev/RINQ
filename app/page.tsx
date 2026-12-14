@@ -136,7 +136,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
             <Link href={`/calendar${skate.day === today ? "" : `?start=${skate.day}`}`} className="side__next">
               <span className="side__label">Next public skate</span>
               <span className="side__nextday">{relativeDay(skate.day, today)}<span className="side__nextdate">, {monthDay(skate.day)}</span></span>
-              <span className="side__nexttime">{timeSpan(skate.startMin, skate.endMin)} · tickets at the door</span>
+              <span className="side__nexttime">{timeSpan(skate.startMin, skate.endMin)} · {inside ? "buy online or at the door" : "tickets at the door"}</span>
               <span className="side__arrow" aria-hidden="true">→</span>
             </Link>
           )}

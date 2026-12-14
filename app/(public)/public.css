@@ -161,3 +161,15 @@
   .pub__signin { border-left: 0; padding-left: 0; }
 }
 .agenda__row.is-past { opacity: 0.5; }
+
+/* Tickets */
+.ticket { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-6); padding: var(--space-6); align-items: start; max-width: 720px; }
+.ticket__qr svg { width: 100%; height: auto; display: block; }
+.ticket__body { display: grid; gap: var(--space-3); }
+.ticket__body p { margin: 0; }
+.ticket__code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 1.75rem; letter-spacing: 0.08em; font-weight: 700; }
+.ticket__lines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.ticket__lines li { display: flex; justify-content: space-between; gap: var(--space-4); }
+.ticket__total { border-top: 1px solid var(--line); padding-top: var(--space-2); font-weight: 700; }
+.agenda__buy { white-space: nowrap; }
+@media (max-width: 640px) { .ticket { grid-template-columns: 1fr; } .ticket__qr { max-width: 220px; } }

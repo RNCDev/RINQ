@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CLUB, CONTACTS } from "@/lib/club";
+import { hasDemoPass } from "@/lib/demo-pass";
 import { AboutTabs, PubHead } from "../../bits";
 
 export const metadata: Metadata = { title: "Visit & contact" };
 
-export default function Visit() {
+export const dynamic = "force-dynamic";
+
+export default async function Visit() {
+  const pass = await hasDemoPass();
   return (
     <div className="pubpage">
       <PubHead eyebrow="About" title="Visit & contact" sub="On Willow Grove Avenue in Chestnut Hill, on the edge of the Wissahickon." />
@@ -52,7 +56,7 @@ export default function Visit() {
           <li>Arrive 20–30 minutes early to park, check in and get skates on.</li>
           <li>Dress in warm layers with gloves or mittens. Skaters under 7 should wear a bicycle helmet.</li>
           <li>Thin socks work best inside skates. Rental skates are $4.</li>
-          <li>Public skating tickets are sold at the door only. Skaters under 4 are free.</li>
+          <li>{pass ? "Public skating tickets are sold online and at the door." : "Public skating tickets are sold at the door only."} Skaters under 4 are free.</li>
         </ul>
       </section>
     </div>
