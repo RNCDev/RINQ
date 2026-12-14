@@ -4,7 +4,7 @@
  * New features add their permissions to this list.
  */
 export type PermissionKey = "club.view" | "people.search" | "accounts.view" | "team.manage" | "roles.manage" | "audit.view"
-  | "messages.inbox" | "messages.announce" | "messages.moderate";
+  | "messages.inbox" | "messages.announce" | "messages.moderate" | "forms.manage" | "medical.view";
 
 export type Permission = {
   key: PermissionKey;
@@ -23,6 +23,8 @@ export const PERMISSIONS: Permission[] = [
   { key: "audit.view", label: "See the change log", description: "Who changed which role or permission, and when.", scopable: false },
   { key: "messages.inbox", label: "Read the club inbox", description: "See every member's Club office thread and answer as the club office.", scopable: false },
   { key: "messages.announce", label: "Post announcements", description: "Post pinned announcements: to the whole club, or to one team or division.", scopable: true },
+  { key: "forms.manage", label: "Manage forms", description: "Edit the club's waiver and forms, publish new versions, and see who still owes them.", scopable: false },
+  { key: "medical.view", label: "See medical details", description: "Read anyone's medical details and emergency contacts. Every look goes in the change log.", scopable: false },
   { key: "messages.moderate", label: "Moderate group chat", description: "Pin, unpin and remove messages in a team or division chat.", scopable: true },
 ];
 

@@ -44,3 +44,6 @@ export const policyKind = pgEnum("policy_kind", [
 
 // Messaging
 export const conversationKind = pgEnum("conversation_kind", ["group", "office", "club"]);
+
+// Forms
+export const formKind = pgEnum("form_kind", ["waiver", "conduct", "medical", "photo"]);

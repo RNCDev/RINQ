@@ -33,7 +33,13 @@ async function schemaChecks() {
   ok("a system Club admin role per organization", orgs.admins === orgs.n, JSON.stringify(orgs));
   const msgT = await sql<{ t: string }[]>`select table_name t from information_schema.tables where table_name in ('conversation', 'message', 'conversation_read')`;
   ok("messaging tables exist", msgT.length === 3, msgT.map((x) => x.t).join(","));
-  ok("Club admin permissions", (await perms("club_admin")) === "accounts.view,audit.view,club.view,messages.announce,messages.inbox,messages.moderate,people.search,roles.manage", await perms("club_admin"));
+  ok("Club admin permissions", (await perms("club_admin")) === "accounts.view,audit.view,club.view,forms.manage,medical.view,messages.announce,messages.inbox,messages.moderate,people.search,roles.manage", await perms("club_admin"));
+  const formT = await sql<{ t: string }[]>`select table_name t from information_schema.tables where table_name in ('form_document', 'form_version', 'form_signature', 'medical_record', 'emergency_contact')`;
+  ok("forms tables exist", formT.length === 5, formT.map((x) => x.t).join(","));
+  const [others] = await sql<{ n: number }[]>`select count(*)::int n from role_permission rp join role_type r on r.id = rp.role_type_id
+    where rp.permission in ('forms.manage', 'medical.view') and r.key <> 'club_admin'
+      and not exists (select 1 from audit_event e where e.entity_id = r.id)`;
+  ok("only Club admin gets forms and medical permissions by default", others.n === 0, String(others.n));
   const [hasCommissioner] = await sql<{ n: number }[]>`select count(*)::int n from role_type where key = 'commissioner'`;
   if (hasCommissioner.n) ok("commissioner permissions", (await perms("commissioner")) === "accounts.view,club.view,messages.announce,messages.inbox,messages.moderate,people.search", await perms("commissioner"));
   const [hasTm] = await sql<{ n: number }[]>`select count(*)::int n from role_type where key = 'team_manager'`;
