@@ -270,3 +270,6 @@ tr.is-past td { opacity: 0.5; }
 .fields--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .overrow { display: grid; grid-template-columns: 170px repeat(4, minmax(0, 1fr)) auto auto; gap: var(--space-2); align-items: center; padding-top: var(--space-2); }
 @media (max-width: 720px) { .fields--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .overrow { grid-template-columns: 1fr 1fr; } }
+.maprow { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding-top: var(--space-2); }
+.downloads { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 720px) { .maprow { grid-template-columns: 1fr; } }

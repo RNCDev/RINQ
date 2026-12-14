@@ -40,7 +40,7 @@ async function rulesChecks() {
   let n = 0;
   const uid = () => `${(++n).toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`;
   const charge = (o: Partial<A.ChargeRec>): A.ChargeRec => ({ id: uid(), account: "acct1", customer: "Smith house account", day: "2026-12-05", at: at("2026-12-05"),
-    cents: 4000, status: "posted", description: "Individual membership 2026–27 · online", offeringKind: "membership", demo: false, ...o });
+    cents: 4000, status: "posted", description: "Individual membership 2026–27 · online", offeringKind: "membership", channel: "online", demo: false, ...o });
   const payment = (o: Partial<A.PaymentRec>): A.PaymentRec => ({ id: uid(), account: "acct1", customer: "Smith house account", day: "2026-12-10", at: at("2026-12-10"),
     cents: 4000, method: "card", status: "succeeded", demo: false, ...o });
   const order = (o: Partial<A.OrderRec>): A.OrderRec => ({ code: "ACD3479KQX", channel: "online", status: "valid", saleDay: "2026-12-10", sessionDay: "2026-12-18",
@@ -56,6 +56,8 @@ async function rulesChecks() {
   ok("snack bar by description beats the offering kind", Acc.categoryOf({ description: "Snack bar: hot chocolate ×2", offeringKind: "product" }) === "snack_bar");
   ok("pro shop by description", Acc.categoryOf({ description: "pro shop: skate sharpening", offeringKind: null }) === "pro_shop");
   ok("membership by offering kind", Acc.categoryOf({ description: "Family membership 2026–27", offeringKind: "membership" }) === "membership");
+  ok("snack bar by channel beats the offering kind", Acc.categoryOf({ description: "Hot chocolate", offeringKind: "product", channel: "snack_bar" }) === "snack_bar");
+  ok("pro shop by channel", Acc.categoryOf({ description: "Skate sharpening", offeringKind: null, channel: "pro_shop" }) === "pro_shop");
   ok("anything else is other", Acc.categoryOf({ description: "Lost key", offeringKind: null }) === "other");
 
   {

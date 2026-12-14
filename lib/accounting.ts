@@ -39,7 +39,9 @@ export const UNAPPLIED = "Unapplied";
 
 export type ChargeRec = {
   id: string; account: string; customer: string; day: string; at: Date; cents: number;
-  status: "pending" | "posted" | "voided"; description: string; offeringKind: string | null; demo: boolean;
+  status: "pending" | "posted" | "voided"; description: string; offeringKind: string | null;
+  /** Where it was charged: "snack_bar", "pro_shop", "online", "demo", … */
+  channel?: string | null; demo: boolean;
 };
 export type PaymentRec = {
   id: string; account: string; customer: string; day: string | null; at: Date | null; cents: number;
@@ -69,11 +71,12 @@ export type Posted = {
 
 const OFFERING_KINDS: CategoryKey[] = ["membership", "season_pass", "program_registration", "punch_card", "ticket", "guest_pass", "locker", "ice_contract", "product", "service"];
 
-/** Snack bar and pro shop are told by the description; then the offering kind; then other. */
-export function categoryOf(c: Pick<ChargeRec, "description" | "offeringKind">): CategoryKey {
+/** Snack bar and pro shop are told by the channel or the description; then the offering kind; then other. */
+export function categoryOf(c: Pick<ChargeRec, "description" | "offeringKind" | "channel">): CategoryKey {
   const d = c.description.trim().toLowerCase();
-  if (d.startsWith("snack bar")) return "snack_bar";
-  if (d.startsWith("pro shop")) return "pro_shop";
+  const ch = (c.channel ?? "").toLowerCase().replace(/[\s-]+/g, "_");
+  if (ch === "snack_bar" || d.startsWith("snack bar")) return "snack_bar";
+  if (ch === "pro_shop" || d.startsWith("pro shop")) return "pro_shop";
   if (c.offeringKind && (OFFERING_KINDS as string[]).includes(c.offeringKind)) return c.offeringKind as CategoryKey;
   return "other";
 }

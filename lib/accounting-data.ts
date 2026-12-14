@@ -72,7 +72,7 @@ export async function accountsFor(org: string): Promise<Record<Key, string>> {
 export async function loadRecords(org: string, to: string): Promise<{ charges: ChargeRec[]; payments: PaymentRec[]; orders: OrderRec[] }> {
   const charges = await sql<ChargeRec[]>`
     select c.id, c.billing_account_id as account, ba.name as customer, to_char(c.occurred_at at time zone o.timezone, 'YYYY-MM-DD') as day,
-      c.occurred_at as at, c.amount_cents as cents, c.status::text as status, c.description, f.kind::text as "offeringKind",
+      c.occurred_at as at, c.amount_cents as cents, c.status::text as status, c.description, f.kind::text as "offeringKind", c.channel,
       (coalesce(c.channel, '') = 'demo' or coalesce(f.details->>'demo', '') = 'true') as demo
     from charge c join billing_account ba on ba.id = c.billing_account_id join organization o on o.id = c.organization_id
     left join offering f on f.id = c.offering_id

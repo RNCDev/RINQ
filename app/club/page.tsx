@@ -12,9 +12,9 @@ export const dynamic = "force-dynamic";
 export default async function ClubPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const me = await requirePerson();
   if (!(await can(me.id, "club.view"))) redirect("/home");
-  const [search, seeAccounts, manageRoles, seeLog, manageForms, seeMedical, manageTickets] = await Promise.all([
+  const [search, seeAccounts, manageRoles, seeLog, manageForms, seeMedical, manageTickets, exportAccounts] = await Promise.all([
     can(me.id, "people.search"), can(me.id, "accounts.view"), can(me.id, "roles.manage"), can(me.id, "audit.view"),
-    can(me.id, "forms.manage"), can(me.id, "medical.view"), can(me.id, "tickets.manage"),
+    can(me.id, "forms.manage"), can(me.id, "medical.view"), can(me.id, "tickets.manage"), can(me.id, "accounts.export"),
   ]);
   const q = search ? ((await searchParams).q ?? "").slice(0, 60) : "";
   const org = me.organizationId;
@@ -31,6 +31,7 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
           {manageRoles && <Link className="rq-btn" href="/club/roles">Roles</Link>}
           {manageForms && <Link className="rq-btn" href="/club/forms">Forms</Link>}
           {manageTickets && <Link className="rq-btn" href="/club/tickets">Tickets</Link>}
+          {exportAccounts && <Link className="rq-btn" href="/club/accounting">Accounting</Link>}
           {seeLog && <Link className="rq-btn" href="/club/changes">Change log</Link>}
           <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
         </PageHead>
