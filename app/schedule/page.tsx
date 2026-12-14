@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { addDays, colorOf, DIVISION_COLORS, hhmm, isValidYmd, mondayOf, monthDay, nowLocal, relativeDay, shortTitle, timeSpan, clock, weekdayOf, WEEKDAYS, weekRange, dayNum } from "@/lib/cal";
+import { addDays, colorOf, DIVISION_COLORS, hhmm, isValidYmd, mondayOf, monthDay, nowLocal, relativeDay, sheetPart, shortTitle, timeSpan, clock, weekdayOf, WEEKDAYS, weekRange, dayNum } from "@/lib/cal";
 import { kids as kidsOf, organizationName } from "@/lib/queries";
 import { iceClosures, mySessions, scheduledTeams, teamBlocks, teamWeek, type CalClosure, type CalSession } from "@/lib/schedule";
 import { facilityCatchUpFor } from "@/lib/facility-data";
@@ -10,6 +10,8 @@ import { toggleSignup } from "./actions";
 import { TeamPicker } from "./TeamPicker";
 import { Answers, RSVP_ERRORS } from "./Answers";
 import { myAnswers } from "@/lib/rsvp";
+
+import { DayTimeline } from "../DayTimeline";
 
 export const dynamic = "force-dynamic";
 
@@ -195,6 +197,23 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                 )}
               </div>
             )}
+            {view === "rink" ? (
+              <div className="panel">
+                <DayTimeline label={`Whole rink, week of ${monthDay(monday)}`} nowMin={null} labelW={96}
+                  lanes={days.map((d) => ({
+                    key: d, split: true, today: d === today, nowMin: d === today ? nowMin : null,
+                    label: `${WEEKDAYS[weekdayOf(d)]} ${dayNum(d)}`,
+                    sub: d === today ? "Today" : closures.some((c) => c.day === d) ? "Closure" : undefined,
+                    blocks: [
+                      ...closures.filter((c) => c.day === d).map((c) => ({ id: c.id, start: c.startMin, end: c.endMin, title: `${c.space} closed`, sub: c.reason,
+                        tone: "muted", closed: true, noAxis: true, part: sheetPart(c.space) })),
+                      ...sessions.filter((s) => s.day === d).map((s) => ({ id: s.id, start: s.startMin, end: s.endMin, title: shortTitle(s.title),
+                        sub: s.status === "cancelled" ? "Cancelled" : s.kind === "shared" ? signupText(s) : undefined,
+                        tone: s.status === "cancelled" ? "muted" : colorOf(s.division), tentative: s.status === "tentative", part: sheetPart(s.space) })),
+                    ],
+                  }))} />
+              </div>
+            ) : (
             <section className="week" aria-label={`Week of ${monthDay(monday)}`}>
               {days.map((d) => {
                 const list = sessions.filter((s) => s.day === d);
@@ -207,12 +226,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                     <div className="week__list">
                       {closures.filter((c) => c.day === d).map((c) => <ClosureBlock key={c.id} c={c} />)}
                       {list.length === 0 && <span className="week__none">No ice</span>}
-                      {list.map((s) => <Event key={s.id} s={s} today={today} nowMin={nowMin} label={view === "rink" ? shortTitle(s.title) : / league game$/.test(s.title) ? "League game" : / practice$/.test(s.title) ? "Practice" : shortTitle(s.title)} />)}
+                      {list.map((s) => <Event key={s.id} s={s} today={today} nowMin={nowMin} label={/ league game$/.test(s.title) ? "League game" : / practice$/.test(s.title) ? "Practice" : shortTitle(s.title)} />)}
                     </div>
                   </div>
                 );
               })}
             </section>
+            )}
           </>
         )}
 

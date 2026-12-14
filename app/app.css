@@ -505,3 +505,11 @@ a.tl__blk:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px curre
   .wk { overflow-x: auto; }
   .wk__row { min-width: 680px; }
 }
+.tl__row--today { background: var(--surface-today); }
+.tl__lane--split { min-height: 72px; background: linear-gradient(180deg, transparent calc(50% - 0.5px), var(--line) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px)); }
+.tl__lane--split .tl__blk { top: 5px; bottom: 5px; }
+.tl__lane--split .tl__blk--east { bottom: calc(50% + 2px); }
+.tl__lane--split .tl__blk--west { top: calc(50% + 2px); }
+.tl__lane--split .tl__s { display: none; }
+.tl__lane--split .tl__blk:not(.tl__blk--east):not(.tl__blk--west) .tl__s { display: block; }
+.tl__lanenow { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--now); z-index: 2; pointer-events: none; }
