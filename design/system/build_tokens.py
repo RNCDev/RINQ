@@ -43,7 +43,7 @@ def build(tokens: dict) -> str:
         out += ["}", ""]
 
     out.append(":root {")
-    for family in ("spacing", "radius", "size"):
+    for family in ("spacing", "radius", "size", "motion"):
         out += [f"  --{t['name']}: {t['value']};" for t in tokens.get(family, {}).get("tokens", [])]
     out += [f"  --font-{k}: {v};" for k, v in tokens["type"]["families"].items()]
     out += ["}", ""]

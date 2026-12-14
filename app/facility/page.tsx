@@ -56,69 +56,31 @@ export default async function FacilityPage({ searchParams }: { searchParams: Pro
       <AppBar who={me} current="facility" />
       <main className="page">
         <PageHead eyebrow={`${org} · Facility`} title="The building"
-          sub="Both floors of the rink. Click a room to see what's on today, its open work orders and its equipment. Dashed rooms are placed by guess; drag them where they belong.">
+          sub="Pick a room on the plan or in the list to see what's on today, its work orders and its equipment.">
           {v.canManage && <Link className="rq-btn" href="/facility/work-orders">{`Work orders${v.openWorkOrders ? ` (${v.openWorkOrders} open)` : ""}`}</Link>}
           <Link className="rq-btn" href="/facility/report">Report a problem</Link>
         </PageHead>
 
         {note && <div className="insights"><Insight tone={note.tone} icon={note.tone === "ok" ? "spark" : "alert"} eyebrow="Facility" title={note.title} text={note.text} /></div>}
 
-        <FloorPlan rooms={v.rooms} selected={p?.room.id ?? null} canEdit={v.canManage} />
+        <FloorPlan rooms={v.rooms} selected={p?.room.id ?? null} canEdit={v.canManage}
+          detail={p ? <RoomSummary p={p} canManage={v.canManage} /> : null} />
 
-        {p ? <Panel p={p} canManage={v.canManage} tz={v.tz} /> : (
-          <div className="rq-card"><span className="empty">Pick a room on the plan to see its day, work orders and equipment.</span></div>
-        )}
+        {p && <Panel p={p} canManage={v.canManage} tz={v.tz} />}
       </main>
     </>
   );
 }
 
 function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: string }) {
-  const r = p.room, st = STATE[r.state];
+  const r = p.room;
   return (
-    <div className="split" id="room">
-      <section className="section" aria-labelledby="room-name">
-        <div className="section__head">
-          <h2 id="room-name" className="section__title">{r.name}</h2>
-          <span className={`rq-badge ${r.planned ? "" : st.badge}`}>{r.planned ? "Planned" : st.text}</span>
-        </div>
-        {r.guess && <p className="small muted">This room&apos;s position is a guess from the architect&apos;s plans.</p>}
-
-        {p.closures.length > 0 && (
-          <div className="rq-card">
-            <span className="rq-label">Closures</span>
-            {p.closures.map((c) => (
-              <form key={c.id} action={endClosureAction} className="row">
-                <input type="hidden" name="closure" value={c.id} /><input type="hidden" name="space" value={r.id} />
-                <span className="grow"><strong>{c.now ? "Closed now" : "Closing"}</strong>{c.space !== r.name ? ` (${c.space.replace(`${r.name}, `, "")})` : ""} {c.when}: {c.reason}</span>
-                {canManage && <button className="rq-btn rq-btn--sm" type="submit">{c.now ? "Reopen now" : "Call it off"}</button>}
-              </form>
-            ))}
-          </div>
+    <div className="split fp-more" id="room">
+      <section className="section" aria-labelledby="room-more">
+        <div className="section__head"><h2 id="room-more" className="section__title">{r.name}: equipment and locker rooms</h2></div>
+        {p.equipment.length === 0 && !(canManage && p.lockerRows.length > 0 && p.lockerRooms.length > 0) && (
+          <div className="rq-card"><span className="empty">No equipment is tracked in this room.</span></div>
         )}
-
-        <div className="rq-card">
-          <span className="rq-label">Today</span>
-          {p.today.length === 0 ? <span className="empty">Nothing booked here today.</span> : p.today.map((t, i) => (
-            <div key={i} className="row">
-              <span className="rq-reading small fp-when">{t.when}</span>
-              <span className="grow">{t.kind === "locker" ? `Locker room: ${t.title}` : t.title}</span>
-              {t.cancelled && <span className="rq-badge rq-badge--bad">Cancelled</span>}
-            </div>
-          ))}
-        </div>
-
-        <div className="rq-card">
-          <span className="rq-label">Open work orders</span>
-          {p.workOrders.length === 0 ? <span className="empty">None.</span> : p.workOrders.map((w) => (
-            <div key={w.number} className="row">
-              <span className="grow">{canManage ? <Link href={`/facility/work-orders/${w.number}`}>{`#${w.number} ${w.title}`}</Link> : `#${w.number} ${w.title}`}</span>
-              {w.priority === "urgent" && <span className="rq-badge rq-badge--bad">Urgent</span>}
-              <span className="small muted">{WO_STATUS[w.status] ?? w.status}</span>
-            </div>
-          ))}
-        </div>
-
         {p.equipment.map((e) => (
           <div key={e.id} className="rq-card">
             <span className="rq-label">{e.name}</span>
@@ -196,6 +158,59 @@ function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: str
           </form>
         )}
       </aside>
+    </div>
+  );
+}
+
+/** The chosen room in the plan's rail: its state, closures, today and open work orders. */
+function RoomSummary({ p, canManage }: { p: RoomPanel; canManage: boolean }) {
+  const r = p.room, st = STATE[r.state];
+  return (
+    <div className="fp-summary">
+      <div className="fp-summary__head">
+        <h2 className="fp-summary__name">{r.name}</h2>
+        <span className={`rq-badge ${r.planned ? "" : st.badge}`}>{r.planned ? "Planned" : st.text}</span>
+      </div>
+      {r.guess && <p className="small muted">Placed by guess from the architect&apos;s plans.</p>}
+
+      {p.closures.length > 0 && (
+        <div className="fp-summary__block fp-summary__block--bad">
+          <h3>Closures</h3>
+          {p.closures.map((c) => (
+            <form key={c.id} action={endClosureAction} className="fp-summary__row">
+              <input type="hidden" name="closure" value={c.id} /><input type="hidden" name="space" value={r.id} />
+              <span className="grow"><strong>{c.now ? "Closed now" : "Closing"}</strong>{c.space !== r.name ? ` (${c.space.replace(`${r.name}, `, "")})` : ""} {c.when}: {c.reason}</span>
+              {canManage && <button className="rq-btn rq-btn--sm" type="submit">{c.now ? "Reopen now" : "Call it off"}</button>}
+            </form>
+          ))}
+        </div>
+      )}
+
+      <div className="fp-summary__block">
+        <h3>Today</h3>
+        {p.today.length === 0 ? <span className="empty">Nothing booked here today.</span> : (
+          <ul className="fp-today">
+            {p.today.map((t, i) => (
+              <li key={i} className={t.cancelled ? "is-cancelled" : undefined}>
+                <span className="rq-reading fp-when">{t.when}</span>
+                <span className="grow">{t.kind === "locker" ? `Locker room: ${t.title}` : t.title}</span>
+                {t.cancelled && <span className="rq-badge rq-badge--bad">Cancelled</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="fp-summary__block">
+        <h3>Open work orders</h3>
+        {p.workOrders.length === 0 ? <span className="empty">None.</span> : p.workOrders.map((w) => (
+          <div key={w.number} className="fp-summary__row">
+            <span className="grow">{canManage ? <Link href={`/facility/work-orders/${w.number}`}>{`#${w.number} ${w.title}`}</Link> : `#${w.number} ${w.title}`}</span>
+            {w.priority === "urgent" && <span className="rq-badge rq-badge--bad">Urgent</span>}
+            <span className="small muted">{WO_STATUS[w.status] ?? w.status}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

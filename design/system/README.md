@@ -8,11 +8,12 @@ There are two themes: **Rink Light** (`light`, the default) and **Rink Night** (
 
 ## Principles
 
-1. **Structure, softly.** Layout comes from a grid and whitespace: white cards with 12px corners sit on the grey ground, and hairlines (`line`) divide things only inside a card. Controls are pills. No gradients except the 2px aurora strip under the app bar; shadows only to lift a selected segment, a hovered card, or an overlay.
-2. **Colour is a signal.** The page is ink on white cards. `aurora` means "act here": the primary button, the active tab and the strip. Status colours (`ok`, `info`, `warn`, `bad`) mean state. Program colours (`prog-*`) only identify programs on the schedule. Never use colour as decoration.
-3. **Numbers are first-class.** Readings, IDs, times and money in tables use JetBrains Mono with tabular figures, so columns line up and a glance is enough.
-4. **Explain every rule.** When something is blocked (eligibility, a charging pause, a full session), say why in plain words next to it.
-5. **Room to breathe.** Use 24px card padding, 32px page gutters and 48px between sections. When in doubt, add space rather than lines.
+1. **Structure, softly.** Layout comes from a grid and whitespace: white cards with 12px corners sit on the grey ground, and hairlines (`line`) divide things only inside a card. Controls are pills. No gradients except the 2px aurora strip under the app bar; depth has three levels and each means something: surfaces **rest** on a hairline and a 1px contact shadow; the one object a page is about is **raised**; menus, sheets and dialogs **float** as overlays. Shadows are tinted navy, never a grey blur under every card.
+2. **Motion answers an action.** A tab indicator slides, a floor swaps, a panel settles in, a button presses down. Nothing moves on its own. Use `ease-settle` and `dur-fast` / `dur-base` / `dur-slow`; under reduced motion everything is instant.
+3. **Colour is a signal.** The page is ink on white cards. `aurora` means "act here": the primary button, the active tab and the strip. Status colours (`ok`, `info`, `warn`, `bad`) mean state. Program colours (`prog-*`) only identify programs on the schedule. Never use colour as decoration.
+4. **Numbers are first-class.** Readings, IDs, times and money in tables use JetBrains Mono with tabular figures, so columns line up and a glance is enough.
+5. **Explain every rule.** When something is blocked (eligibility, a charging pause, a full session), say why in plain words next to it.
+6. **Room to breathe.** Use 24px card padding, 32px page gutters and 48px between sections. When in doubt, add space rather than lines.
 
 ## Voice
 
