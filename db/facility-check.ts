@@ -261,6 +261,11 @@ async function dataChecks() {
     const many = await Promise.race([Promise.all(Array.from({ length: 8 }, () => D.facilityCatchUp(org.id))).then(() => "done"), new Promise((res) => setTimeout(() => res("hung"), 15000))]);
     ok("catchup-concurrent: eight at once finish", many === "done", `${many} ${Date.now() - t0} ms`);
     ok("catchup-concurrent: still one work order", (await dueWOs()) === 1);
+    // Cancelling a maintenance work order skips that service: the plan doesn't open another until it's due again.
+    const [due] = await sql<{ number: number }[]>`select number from work_order where equipment_id = ${eq.id} and maintenance_plan_id is not null and status not in ('done', 'cancelled')`;
+    ok("maintenance-cancel: cancelled", (await D.updateWorkOrder(admin, due.number, { status: "cancelled" })) === "ok");
+    await D.facilityCatchUp(org.id);
+    ok("maintenance-cancel: no new work order straight away", (await dueWOs()) === 0, String(await dueWOs()));
     const s5 = await session(TAG + " B Monday", 4 * day + 14 * H, 4 * day + 15 * H, teamB);
     await D.facilityCatchUp(org.id);
     const [{ n: got }] = await sql<{ n: number }[]>`select count(*)::int n from locker_assignment where session_id = ${s5}`;

@@ -450,7 +450,10 @@ export async function updateWorkOrder(viewerId: string, number: number, change: 
       what.push(`marked ${change.status === "waiting" ? "waiting on parts" : change.status}`);
       if (change.status === "done") {
         if (w.reporter) await officeMessage(tx, o.org, w.reporter, `Work order #${number} (${w.title}) is done. Thanks for reporting it.`);
-        if (w.planId) await tx`update maintenance_plan set last_done_at = now(), last_done_hours = ${w.equipmentId ? await latestHours(tx, w.equipmentId) : null} where id = ${w.planId}`;
+      }
+      // Done or skipped (cancelled), the plan's clock starts again from now.
+      if ((change.status === "done" || change.status === "cancelled") && w.planId) {
+        await tx`update maintenance_plan set last_done_at = now(), last_done_hours = ${w.equipmentId ? await latestHours(tx, w.equipmentId) : null} where id = ${w.planId}`;
       }
     }
     if (change.priority !== undefined && change.priority !== w.priority) { await tx`update work_order set priority = ${change.priority} where id = ${w.id}`; what.push(`priority ${change.priority}`); }
