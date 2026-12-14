@@ -95,12 +95,187 @@ async function rulesChecks() {
   ok("session-when", F.sessionWhen(T("15:30"), T("16:45"), tz) === "Sat Dec 19, 3:30–4:45 pm" && F.sessionWhen(T("11:00"), T("13:00"), tz) === "Sat Dec 19, 11 am–1 pm", F.sessionWhen(T("11:00"), T("13:00"), tz));
 }
 
+/** The data layer against rinq_dev. Throwaway rows tagged "Facility Check", cleaned up. */
+async function dataChecks() {
+  const D = await import("../lib/facility-data");
+  const { can } = await import("../lib/rbac");
+  const { listPersonas } = await import("../lib/personas");
+  const TAG = "Facility Check";
+  const [org] = await sql<{ id: string; tz: string }[]>`select id, timezone tz from organization order by created_at limit 1`;
+  const cleanup = async () => {
+    const sp = (await sql<{ id: string }[]>`select id from space where name like ${TAG + "%"}`).map((r) => r.id);
+    const people = (await sql<{ id: string }[]>`select id from person where last_name = ${TAG}`).map((r) => r.id);
+    const groups = (await sql<{ id: string }[]>`select id from person_group where name like ${TAG + "%"}`).map((r) => r.id);
+    const sess = (await sql<{ id: string }[]>`select id from scheduled_session where space_id = any(${sp}::uuid[])`).map((r) => r.id);
+    const eq = (await sql<{ id: string }[]>`select id from equipment where space_id = any(${sp}::uuid[])`).map((r) => r.id);
+    await sql`delete from message where conversation_id in (select id from conversation where person_id = any(${people}::uuid[]))`;
+    await sql`delete from conversation where person_id = any(${people}::uuid[])`;
+    await sql`delete from locker_assignment where session_id = any(${sess}::uuid[]) or space_id = any(${sp}::uuid[])`;
+    await sql`delete from closure where space_id = any(${sp}::uuid[])`;
+    await sql`delete from work_order_note where work_order_id in (select id from work_order where space_id = any(${sp}::uuid[]))`;
+    await sql`delete from work_order where space_id = any(${sp}::uuid[])`;
+    await sql`delete from equipment_reading where equipment_id = any(${eq}::uuid[])`;
+    await sql`delete from maintenance_plan where equipment_id = any(${eq}::uuid[])`;
+    await sql`delete from equipment where id = any(${eq}::uuid[])`;
+    await sql`delete from ticket_order where session_id = any(${sess}::uuid[])`;
+    await sql`delete from session_eligible_group where session_id = any(${sess}::uuid[])`;
+    await sql`delete from session_participant where session_id = any(${sess}::uuid[])`;
+    await sql`delete from scheduled_session where id = any(${sess}::uuid[])`;
+    await sql`delete from role_assignment where scope_group_id = any(${groups}::uuid[]) or person_id = any(${people}::uuid[])`;
+    await sql`delete from group_member where group_id = any(${groups}::uuid[])`;
+    await sql`delete from person_group where id = any(${groups}::uuid[])`;
+    await sql`delete from guardianship where guardian_person_id = any(${people}::uuid[])`;
+    await sql`delete from audit_event where after::text like ${"%" + TAG + "%"}`;
+    await sql`delete from space where parent_space_id = any(${sp}::uuid[])`;
+    await sql`delete from space where id = any(${sp}::uuid[])`;
+    await sql`delete from person where id = any(${people}::uuid[])`;
+  };
+  await cleanup();
+  try {
+    await D.ensureFacility(org.id);
+    const count = async () => (await sql<{ n: number }[]>`select count(*)::int n from space where organization_id = ${org.id}`)[0].n;
+    const rooms1 = await count();
+    await D.ensureFacility(org.id);
+    ok("ensure-idempotent: same rooms the second time", (await count()) === rooms1 && rooms1 >= 25, String(rooms1));
+
+    const admin = (await sql<{ id: string }[]>`select ra.person_id id from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+      where rt.key = 'club_admin' and ra.scope_group_id is null limit 1`)[0].id;
+    const { personas } = await listPersonas();
+    let member: string | null = null;
+    for (const p of personas) if (p.personId && p.personId !== admin && !(await can(p.personId, "facility.manage"))) { member = p.personId; break; }
+    if (!member) throw new Error("no persona without facility.manage");
+
+    const [kitchen] = await sql<{ id: string; a: { x: number; y: number; w: number; h: number } }[]>`select id, attributes a from space where organization_id = ${org.id} and name = 'Kitchen'`;
+    ok("saveLayout: an admin moves a room", (await D.saveLayout(admin, [{ id: kitchen.id, x: kitchen.a.x + 10, y: kitchen.a.y, w: kitchen.a.w, h: kitchen.a.h }])) === "ok");
+    await D.ensureFacility(org.id);
+    const [moved] = await sql<{ x: number; guess: boolean | null }[]>`select (attributes->>'x')::int x, (attributes->>'guess')::boolean guess from space where id = ${kitchen.id}`;
+    ok("ensure-idempotent: a moved room keeps its position, no longer a guess", moved.x === kitchen.a.x + 10 && !moved.guess, JSON.stringify(moved));
+    await sql`update space set attributes = ${JSON.stringify(kitchen.a)}::jsonb where id = ${kitchen.id}`;
+
+    // A throwaway sheet with a half, two locker rooms, a family and sessions.
+    const [fac] = await sql<{ id: string }[]>`select id from facility where organization_id = ${org.id} limit 1`;
+    const typeId = async (key: string) => (await sql<{ id: string }[]>`select id from space_type where organization_id = ${org.id} and key = ${key}`)[0].id;
+    const [ice] = await sql<{ id: string }[]>`insert into space (organization_id, facility_id, space_type_id, name, attributes)
+      values (${org.id}, ${fac.id}, ${await typeId("rink")}, ${TAG + " ice"}, ${JSON.stringify({ floor: 1, x: 0, y: 0, w: 10, h: 10 })}::jsonb) returning id`;
+    const [lr1] = await sql<{ id: string }[]>`insert into space (organization_id, facility_id, space_type_id, name) values (${org.id}, ${fac.id}, ${await typeId("locker_room")}, ${TAG + " LR 1"}) returning id`;
+    await sql`insert into space (organization_id, facility_id, space_type_id, name) values (${org.id}, ${fac.id}, ${await typeId("locker_room")}, ${TAG + " LR 2"})`;
+    const person = async (first: string, dob: string) => (await sql<{ id: string }[]>`insert into person (organization_id, first_name, last_name, date_of_birth) values (${org.id}, ${first}, ${TAG}, ${dob}) returning id`)[0].id;
+    const guardian = await person("Gail", "1980-01-01"), kidA = await person("Ann", "2014-01-01"), kidB = await person("Ben", "2016-01-01"),
+      buyer = await person("Bo", "1985-01-01"), bystander = await person("Max", "1990-01-01"), coach = await person("Cory", "1975-01-01");
+    for (const k of [kidA, kidB]) await sql`insert into guardianship (organization_id, guardian_person_id, minor_person_id) values (${org.id}, ${guardian}, ${k})`;
+    const group = async (name: string, who: string) => {
+      const [g] = await sql<{ id: string }[]>`insert into person_group (organization_id, name, kind) values (${org.id}, ${name}, 'team') returning id`;
+      await sql`insert into group_member (organization_id, group_id, person_id) values (${org.id}, ${g.id}, ${who})`;
+      return g.id;
+    };
+    const teamA = await group(TAG + " A", kidA), teamB = await group(TAG + " B", kidB);
+    const coachRole = (await sql<{ id: string }[]>`select id from role_type where organization_id = ${org.id} and key = 'program_head'`)[0].id;
+    await sql`insert into role_assignment (organization_id, person_id, role_type_id, scope_group_id, starts_on) values (${org.id}, ${coach}, ${coachRole}, ${teamA}, current_date - 1)`;
+    const H = 3600000, day = 24 * H, base = Math.ceil(Date.now() / day) * day + 2 * day; // midnight UTC, two days out
+    const at = (ms: number) => new Date(base + ms);
+    const iso = (ms: number) => at(ms).toISOString();
+    const session = async (title: string, a: number, b: number, team: string | null, space = ice.id) => {
+      const [x] = await sql<{ id: string }[]>`insert into scheduled_session (organization_id, space_id, title, starts_at, ends_at) values (${org.id}, ${space}, ${title}, ${iso(a)}, ${iso(b)}) returning id`;
+      if (team) await sql`insert into session_eligible_group (organization_id, session_id, group_id) values (${org.id}, ${x.id}, ${team})`;
+      return x.id;
+    };
+    const s1 = await session(TAG + " A practice", 14 * H, 15 * H, teamA), s2 = await session(TAG + " B practice", 16 * H, 17 * H, teamB),
+      s3 = await session(TAG + " A late", 22 * H, 23 * H, teamA), far = await session(TAG + " far", 30 * day + 14 * H, 30 * day + 15 * H, null);
+    let n = 0;
+    const order = (status: string, buyerId: string | null, cents: number) => sql`insert into ticket_order (organization_id, session_id, code, buyer_name, buyer_email, buyer_person_id, channel, status, total_cents)
+      values (${org.id}, ${s1}, ${"FCHK" + ++n + Date.now()}, 'Bo', ${buyerId ? null : "guest@example.com"}, ${buyerId}, 'online', ${status}, ${cents})`;
+    await order("valid", buyer, 2400); await order("valid", null, 1200); await order("checked_in", bystander, 2400); await order("void", bystander, 2400);
+    await sql`insert into locker_assignment (organization_id, session_id, space_id, group_id, label, starts_at, ends_at, source)
+      values (${org.id}, ${s1}, ${lr1.id}, ${teamA}, ${TAG + " A"}, ${iso(13.5 * H)}, ${iso(15.25 * H)}, 'manual')`;
+
+    // Refused for a member.
+    const closures = async () => (await sql<{ n: number }[]>`select count(*)::int n from closure where space_id = ${ice.id}`)[0].n;
+    ok("refused: a member can't close the ice", (await D.createClosure(member, { spaceId: ice.id, startsAt: at(13 * H), endsAt: at(18 * H), reason: "x" })) === "notfound" && (await closures()) === 0);
+    ok("refused: a member can't move rooms", (await D.saveLayout(member, [{ id: ice.id, x: 50, y: 0, w: 10, h: 10 }])) === "notfound");
+
+    // A closure 13:00–18:00 two days out.
+    const r = await D.createClosure(admin, { spaceId: ice.id, startsAt: at(13 * H), endsAt: at(18 * H), reason: "the ice resurfacer is being repaired" });
+    ok("closure: created", typeof r === "object" && r.cancelled === 2 && r.refunded === 2, JSON.stringify(r));
+    const st = Object.fromEntries((await sql<{ id: string; status: string; why: string | null }[]>`select id, status::text status, cancelled_reason why from scheduled_session where id in (${s1}, ${s2}, ${s3})`).map((x) => [x.id, x]));
+    ok("closure-cancels: inside cancelled with the reason, outside not", st[s1].status === "cancelled" && st[s1].why === "the ice resurfacer is being repaired" && st[s2].status === "cancelled" && st[s3].status !== "cancelled");
+    const orders = (await sql<{ status: string; buyer: string | null; email: string | null }[]>`select status::text status, buyer_person_id buyer, buyer_email email from ticket_order where session_id = ${s1} order by code`);
+    ok("closure-tickets: valid orders void, checked-in and void left alone", orders.filter((o) => o.status === "void").length === 3 && orders.filter((o) => o.status === "checked_in").length === 1, JSON.stringify(orders));
+    const inbox = async (who: string) => (await sql<{ body: string }[]>`select m.body from message m join conversation c on c.id = m.conversation_id where c.person_id = ${who} order by m.created_at, m.id`).map((x) => x.body);
+    const g = await inbox(guardian);
+    ok("closure-one-message: the guardian of two gets one message naming both", g.length === 1 && g[0].includes(TAG + " A practice") && g[0].includes(TAG + " B practice") && !g[0].includes("A late"), JSON.stringify(g));
+    const b = await inbox(buyer);
+    ok("closure-one-message: the ticket buyer hears about the refund", b.length === 1 && b[0].includes("$24.00 ticket is refunded"), JSON.stringify(b));
+    ok("closure-one-message: nobody else", (await inbox(bystander)).length === 0);
+    const [{ moved: lockerMoved }] = await sql<{ moved: number }[]>`select count(*)::int moved from locker_assignment where session_id = ${s1} and space_id = ${lr1.id}`;
+    ok("closure: a cancelled session's locker room is freed", lockerMoved === 0);
+
+    // An open-ended closure reaches a session a month out.
+    await D.createClosure(admin, { spaceId: ice.id, startsAt: at(20 * day), endsAt: null, reason: "the compressor failed" });
+    const [{ s: farStatus }] = await sql<{ s: string }[]>`select status::text s from scheduled_session where id = ${far}`;
+    ok("closure-open: a session a month out is cancelled", farStatus === "cancelled");
+    const [{ n: inside }] = await sql<{ n: number }[]>`select count(*)::int n from scheduled_session s where s.id = ${far} and ${D.notClosed(sql`s.space_id`, sql`s.starts_at`, sql`s.ends_at`)}`;
+    const [{ n: outside }] = await sql<{ n: number }[]>`select count(*)::int n from scheduled_session s where s.id = ${s3} and ${D.notClosed(sql`s.space_id`, sql`s.starts_at`, sql`s.ends_at`)}`;
+    ok("generators-skip: the closed-window predicate", inside === 0 && outside === 1, `${inside} ${outside}`);
+
+    // A locker room closure moves the assignment and tells the coach.
+    const s4 = await session(TAG + " A Sunday", 3 * day + 14 * H, 3 * day + 15 * H, teamA);
+    await sql`insert into locker_assignment (organization_id, session_id, space_id, group_id, label, starts_at, ends_at, source)
+      values (${org.id}, ${s4}, ${lr1.id}, ${teamA}, ${TAG + " A"}, ${iso(3 * day + 13.5 * H)}, ${iso(3 * day + 15.25 * H)}, 'manual')`;
+    await D.createClosure(admin, { spaceId: lr1.id, startsAt: at(3 * day), endsAt: at(4 * day), reason: "a leak" });
+    const [now4] = await sql<{ space: string }[]>`select space_id space from locker_assignment where session_id = ${s4}`;
+    ok("locker-move: the assignment moved to another room", now4 !== undefined && now4.space !== lr1.id, JSON.stringify(now4));
+    ok("locker-move: the coach is told", (await inbox(coach)).some((m) => m.includes("your locker room is now")), JSON.stringify(await inbox(coach)));
+
+    // Work orders.
+    const w = await D.reportProblem(member, { spaceId: ice.id, title: TAG + " net torn", description: "" });
+    const w2 = await D.reportProblem(member, { spaceId: ice.id, title: TAG + " light out", description: "" });
+    ok("report: any member reports; numbers go up", typeof w === "object" && typeof w2 === "object" && w2.number === w.number + 1, JSON.stringify([w, w2]));
+    ok("report: an empty title is refused", (await D.reportProblem(member, { spaceId: ice.id, title: "  ", description: "" })) === "invalid");
+    ok("report: the reporter sees it", (await D.myReports(member)).some((x) => typeof w === "object" && x.number === w.number));
+    ok("refused: a member can't change a work order", typeof w === "object" && (await D.updateWorkOrder(member, w.number, { status: "done" })) === "notfound");
+    const before = (await inbox(member)).length;
+    ok("report: staff mark it done", typeof w === "object" && (await D.updateWorkOrder(admin, w.number, { status: "done", costCents: 4500, note: "Replaced" })) === "ok");
+    const told = (await inbox(member)).slice(before);
+    ok("report: the reporter is told it's done", told.some((m) => m.includes("is done")), JSON.stringify(told));
+
+    // Equipment, readings and maintenance.
+    const [eq] = await sql<{ id: string }[]>`insert into equipment (organization_id, space_id, name, kind, readings)
+      values (${org.id}, ${ice.id}, ${TAG + " compressor"}, 'compressor', ${JSON.stringify({ psi: { label: "Oil pressure", unit: "psi", min: 30, max: 60 } })}::jsonb) returning id`;
+    ok("refused: a member can't log a reading", (await D.logReading(member, eq.id, "psi", 40)) === "notfound");
+    ok("reading: an unknown key is refused", (await D.logReading(admin, eq.id, "nope", 40)) === "invalid");
+    ok("reading: logged", (await D.logReading(admin, eq.id, "psi", 24)) === "ok");
+    const view = await D.facilityView(admin, ice.id);
+    ok("reading: out of range is flagged on the panel", view?.panel?.equipment.find((e) => e.id === eq.id)?.readings.find((x) => x.key === "psi")?.flagged === true, JSON.stringify(view?.panel?.equipment));
+    ok("facilityView: null for someone without See the facility", (await D.facilityView(bystander)) === null);
+    await sql`insert into maintenance_plan (organization_id, equipment_id, title, every_days, last_done_at) values (${org.id}, ${eq.id}, ${TAG + " service"}, 1, now() - interval '2 days')`;
+    const dueWOs = async () => (await sql<{ n: number }[]>`select count(*)::int n from work_order where equipment_id = ${eq.id} and maintenance_plan_id is not null and status not in ('done', 'cancelled')`)[0].n;
+    await D.facilityCatchUp(org.id);
+    ok("maintenance: a due plan opens one work order", (await dueWOs()) === 1);
+    await D.facilityCatchUp(org.id);
+    ok("maintenance: not twice", (await dueWOs()) === 1);
+    const t0 = Date.now();
+    const many = await Promise.race([Promise.all(Array.from({ length: 8 }, () => D.facilityCatchUp(org.id))).then(() => "done"), new Promise((res) => setTimeout(() => res("hung"), 15000))]);
+    ok("catchup-concurrent: eight at once finish", many === "done", `${many} ${Date.now() - t0} ms`);
+    ok("catchup-concurrent: still one work order", (await dueWOs()) === 1);
+    const s5 = await session(TAG + " B Monday", 4 * day + 14 * H, 4 * day + 15 * H, teamB);
+    await D.facilityCatchUp(org.id);
+    const [{ n: got }] = await sql<{ n: number }[]>`select count(*)::int n from locker_assignment where session_id = ${s5}`;
+    ok("lockers: catch-up gives a new session a room", got === 1, String(got));
+    await Promise.all(Array.from({ length: 4 }, () => D.facilityCatchUp(org.id)));
+    const [{ n: got2 }] = await sql<{ n: number }[]>`select count(*)::int n from locker_assignment where session_id = ${s5}`;
+    ok("lockers: and only one", got2 === 1, String(got2));
+  } finally {
+    await cleanup();
+  }
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("schema")) await schemaChecks();
   if (run("rules")) await rulesChecks();
+  if (run("data")) await dataChecks();
   console.log(failed ? `${failed} failed` : "all passed");
   await sql.end();
   process.exit(failed ? 1 : 0);

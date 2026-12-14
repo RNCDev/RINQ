@@ -8,6 +8,7 @@ import { sqlClient as sql } from "@/db/client";
 import { todayIn } from "./accounting-data";
 import { monthDay } from "./cal";
 import { allocate, oldestUnpaid, plan, unpaidCharges, type AccountIn, type Standing } from "./billing";
+import { officeMessage } from "./office";
 import { can } from "./rbac";
 
 type Tx = postgres.Sql | postgres.TransactionSql;
@@ -122,11 +123,7 @@ export async function catchUp(org: string): Promise<void> {
         const [made] = await tx<{ id: string }[]>`insert into billing_notice (organization_id, billing_account_id, kind, day)
           values (${org}, ${a.id}, ${n.kind}, ${n.day}) on conflict do nothing returning id`;
         if (!made || !n.send) continue;
-        for (const person of to) {
-          await tx`insert into conversation (organization_id, kind, person_id) values (${org}, 'office', ${person}) on conflict do nothing`;
-          await tx`insert into message (organization_id, conversation_id, as_office, body, created_at)
-            select ${org}, id, true, ${n.text}, least(now(), ${at(n.day, "09:00")}) from conversation where organization_id = ${org} and kind = 'office' and person_id = ${person}`;
-        }
+        for (const person of to) await officeMessage(tx, org, person, n.text, at(n.day, "09:00"));
       }
     }
   });

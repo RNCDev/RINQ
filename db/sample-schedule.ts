@@ -15,6 +15,7 @@
  *  - Public skating (lib/public-skating.ts) is made too, and blocks that clash with it on
  *    the main rink move later in the day.
  */
+import { notClosed } from "../lib/facility-data";
 import { assertDevDatabase, sqlClient as sql } from "./client";
 import { ensurePublicSchedule, makeRoom } from "../lib/public-skating";
 
@@ -135,7 +136,7 @@ export async function generateSampleSchedule() {
     from allocation a
     cross join generate_series(a.valid_from::timestamp, a.valid_until::timestamp, interval '1 day') d
     cross join lateral (select (d::date + a.start_time) at time zone ${org.tz} as st, (d::date + a.end_time) at time zone ${org.tz} as en) t
-    where a.plan_id = ${plan.id} and extract(dow from d) = a.weekday`;
+    where a.plan_id = ${plan.id} and extract(dow from d) = a.weekday and ${notClosed(sql`a.space_id`, sql`st`, sql`en`)}`;
   await sql`
     insert into session_eligible_group (organization_id, session_id, group_id)
     select s.organization_id, s.id, o.group_id

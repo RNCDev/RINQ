@@ -8,6 +8,7 @@
  * - makeRoom(org) moves the made-up sample blocks that clash with public skating on the main
  *   rink (public skating is the club's real schedule) and cancels one-off clashes.
  */
+import { notClosed } from "./facility-data";
 import { sqlClient as sql } from "@/db/client";
 import { addDays, weekdayOf } from "./cal";
 import { publicDay, type PublicSession } from "./club";
@@ -92,7 +93,8 @@ export async function ensurePublicSchedule(orgId: string) {
       select ${orgId}, r.a, ${rink.id}, r.title, st, en,
         (case when r.closed is not null then 'cancelled' when en < now() then 'completed' else 'confirmed' end)::session_status, r.closed
       from json_to_recordset(${JSON.stringify(rows)}::json) as r(a uuid, day date, start time, "end" time, title text, closed text)
-      cross join lateral (select (r.day + r.start) at time zone ${org.tz} as st, (r.day + r."end") at time zone ${org.tz} as en) t`;
+      cross join lateral (select (r.day + r.start) at time zone ${org.tz} as st, (r.day + r."end") at time zone ${org.tz} as en) t
+      where ${notClosed(tx`${rink.id}::uuid`, tx`st`, tx`en`, tx)}`;
     made = true;
   });
   if (made) await makeRoom(orgId);
