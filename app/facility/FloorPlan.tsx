@@ -25,8 +25,10 @@ export function FloorPlan({ rooms, selected, canEdit }: { rooms: Room[]; selecte
     e.preventDefault();
     e.stopPropagation();
     const plan = (e.currentTarget as HTMLElement).closest(".fp-plan") as HTMLElement;
+    // Mid-flatten the plan's size isn't its final scale yet: wait for the animation to finish.
+    if (plan.getAnimations().length) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { id: r.id, x: e.clientX, y: e.clientY, box: box(r), resize, scale: plan.getBoundingClientRect().width / 625 };
+    drag.current = { id: r.id, x: e.clientX, y: e.clientY, box: box(r), resize, scale: plan.getBoundingClientRect().width / plan.offsetWidth };
   };
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
@@ -43,7 +45,10 @@ export function FloorPlan({ rooms, selected, canEdit }: { rooms: Room[]; selecte
     // Rinks keep their names: public skating and the schedule find them by name.
     if (!editing || r.type === "rink" || r.type === "half_rink") return;
     const name = window.prompt("Room name", box(r).name)?.trim();
-    if (name) setBoxes((b) => ({ ...b, [r.id]: { ...box(r), name } }));
+    if (!name) return;
+    if (name.length > 60) { setError("Room names can be up to 60 characters."); return; }
+    setError("");
+    setBoxes((b) => ({ ...b, [r.id]: { ...box(r), name } }));
   };
   const save = () => start(async () => {
     const res = await saveLayoutAction(changed.map((id) => {
@@ -51,10 +56,13 @@ export function FloorPlan({ rooms, selected, canEdit }: { rooms: Room[]; selecte
       return { id, x: b.x, y: b.y, w: b.w, h: b.h, ...(b.name !== r.name ? { name: b.name } : {}) };
     }));
     if (res !== "ok") { setError("That didn't save. Try again."); return; }
-    setBoxes({});
-    setEditing(false);
-    setError("");
-    router.refresh();
+    // In one transition with the refresh, so rooms stay put until the saved plan arrives.
+    start(() => {
+      setBoxes({});
+      setEditing(false);
+      setError("");
+      router.refresh();
+    });
   });
 
   const floor = (n: 1 | 2, title: string) => (
