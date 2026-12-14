@@ -257,5 +257,10 @@ Rules:
   so the bookkeeper can deal with them.
 - **"Undeposited Funds".** Keep the default name, which is mappable. The mapping table
   notes that newer QBO companies call it "Payments to deposit".
+
 ## Recon notes
 
+- Demo charges have channel 'demo'. The snack bar and pro shop show only in the
+  description prefix.
+- No charge is linked to an invoice. Payments are three card payments for memberships.
+- Ticket orders carry no payment method: online means card and door means cash.
