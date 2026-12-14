@@ -86,12 +86,12 @@ deferred, from the sale date to the skate date.
 
 Amounts are in dollars with two decimals. RINQ stores integer cents. Each RINQ event is
 one balanced journal entry. Its Journal No is a stable reference built from the record:
-- `C-<8 chars of charge id>` for a charge;
+- `C-<12 hex chars of charge id>` for a charge (12, not 8, after review: 8 collide at volume);
 - `P-<…>` for a payment;
 - `T-<ticket code>` for a ticket sale;
 - `TR-<code>` for a ticket recognised as income;
 - `TV-<code>` for a voided ticket;
-- `CA-<8 chars of charge id>` when credit left by an earlier overpayment pays a charge
+- `CA-<12 hex chars of charge id>` when credit left by an earlier overpayment pays a charge
   (Dr Customer credits, Cr Accounts Receivable, on the charge date).
 
 | Event | Date | Debit | Credit | Name |
@@ -223,7 +223,8 @@ Rules:
 
 - **Demo rows go into journal.csv, labelled.** Every demo entry's Journal No starts with
   `DEMO-`, for example `DEMO-C-1a2b3c4d`. When the range has any demo rows, the file
-  downloads as `journal-DEMO.csv`. The page warns, before the links, not to import it
+  downloads as `journal-DEMO-<from>-to-<to>.csv` (all three files carry the dates and
+  `-DEMO`, after review). The page warns, before the links, not to import it
   into the club's real QuickBooks company file. transactions.csv keeps its Demo column.
 - **A ticket void means a refund.** The money goes back the way it came in: Stripe
   clearing for online orders, Front desk cash for door sales. This is the "Ticket

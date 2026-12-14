@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addDays, monthDay, nowLocal, TZ } from "@/lib/cal";
-import { accountingView, parseRange, rangeLabel } from "@/lib/accounting-data";
+import { addDays, monthDay, TZ } from "@/lib/cal";
+import { accountingView, askedRange, clubToday, fileName, rangeLabel } from "@/lib/accounting-data";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../../AppBar";
 import { Insight, PageHead, usd } from "../../ui";
@@ -21,8 +21,8 @@ const FILES = [
 export default async function Accounting({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const me = await requirePerson();
   const q = await searchParams;
-  const { today } = nowLocal();
-  const range = parseRange(q.from, q.to, today);
+  const today = await clubToday(me.id);
+  const { range, changed } = askedRange(q.from, q.to, today);
   const yesterday = addDays(today, -1);
   const v = await accountingView(me.id, range);
   if (!v) notFound();
@@ -36,6 +36,7 @@ export default async function Accounting({ searchParams }: { searchParams: Promi
     s.pendingPayments && `${plural(s.pendingPayments, "pending payment", "pending payments")}`,
     s.failedPayments && `${plural(s.failedPayments, "failed payment", "failed payments")}`,
     s.refundedPayments && `${plural(s.refundedPayments, "refunded payment", "refunded payments")}: RINQ keeps no refund date, so they can't be posted`,
+    s.undatedPayments && `${plural(s.undatedPayments, "payment", "payments")} marked paid with no date received, so they can't be posted`,
     s.freeOrders && `${plural(s.freeOrders, "ticket order", "ticket orders")} with nothing to pay (in transactions.csv only)`,
   ].filter((x): x is string => Boolean(x));
 
@@ -55,6 +56,10 @@ export default async function Accounting({ searchParams }: { searchParams: Promi
         </form>
 
         <div className="insights">
+          {changed === "capped" && <Insight tone="info" icon="spark" eyebrow="Dates" title={`Those dates run into today or later, so this shows ${rangeLabel(range)}.`}
+            text="Today isn't over yet, so the journal can't include it." />}
+          {changed === "invalid" && <Insight tone="warn" icon="shield" eyebrow="Dates" title={`Those dates didn't work, so this shows ${rangeLabel(range)}.`}
+            text="Pick a start and end date, the end on or after the start and before today, at most a year apart." />}
           {v.demo && <Insight tone="info" icon="spark" eyebrow="Demo" title="The money shown is demo data."
             text="Demo rows say so in transactions.csv, and every demo entry in the journal starts DEMO-." />}
           {latest && (
@@ -65,7 +70,7 @@ export default async function Accounting({ searchParams }: { searchParams: Promi
           {v.totals.unbalanced.length > 0 && <Insight tone="bad" icon="shield" eyebrow="Journal" title="Some entries don't balance"
             text={`Don't import this journal. Entries: ${v.totals.unbalanced.join(", ")}.`} />}
           {saved && <Insight tone="ok" icon="spark" eyebrow="Accounts" title={`Saved: ${saved.label} goes to “${saved.account}”`} />}
-          {q.error && <Insight tone="bad" icon="shield" eyebrow="Accounts" title="Not saved" text="Account names need 1–100 characters and no colons." />}
+          {q.error && <Insight tone="bad" icon="shield" eyebrow="Accounts" title="Not saved" text="Account names need 1–100 characters, no colons, and can't start with =, +, - or @." />}
         </div>
 
         <section className="section" aria-labelledby="files">
@@ -73,7 +78,7 @@ export default async function Accounting({ searchParams }: { searchParams: Promi
           {v.demo && <p className="small"><strong>This journal holds demo entries. Don&apos;t import it into the club&apos;s real QuickBooks company file.</strong></p>}
           <div className="rq-card rq-stack">
             {FILES.map(([key, text]) => {
-              const name = `${key}${v.demo && key === "journal" ? "-DEMO" : ""}.csv`;
+              const name = fileName(key, v.demo, range);
               return (
                 <div key={key}>
                   {/* A plain link: a download is logged, so nothing may prefetch it. */}

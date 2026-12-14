@@ -4,8 +4,7 @@
  * typed address counts: HEAD is refused, and so is a request another site started.
  */
 import type { NextRequest } from "next/server";
-import { nowLocal } from "@/lib/cal";
-import { download, FILE_KEYS, parseRange, type FileKey } from "@/lib/accounting-data";
+import { askedRange, clubToday, download, FILE_KEYS, type FileKey } from "@/lib/accounting-data";
 import { currentPerson } from "@/lib/session";
 
 export function HEAD() {
@@ -20,7 +19,9 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ file: s
   const me = await currentPerson();
   if (!file.endsWith(".csv") || !(FILE_KEYS as string[]).includes(key) || !me) return new Response("Not found", { status: 404 });
   const q = request.nextUrl.searchParams;
-  const range = parseRange(q.get("from"), q.get("to"), nowLocal().today);
+  // Never download a different period than the one asked for.
+  const { range, changed } = askedRange(q.get("from"), q.get("to"), await clubToday(me.id));
+  if (changed) return new Response("Those dates can't be exported. Pick them again on Club › Accounting.", { status: 400 });
   const out = await download(me.id, key as FileKey, range);
   if (!out) return new Response("Not found", { status: 404 });
   return new Response(out.body, {

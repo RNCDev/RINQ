@@ -27,6 +27,26 @@ export function parseRange(from: unknown, to: unknown, today: string): Range {
   return { from: addDays(today, -30), to: yesterday };
 }
 
+/** What was asked, what is used, and whether (and why) they differ: "" when nothing was asked or nothing changed. */
+export function askedRange(from: unknown, to: unknown, today: string): { range: Range; changed: "" | "invalid" | "capped" } {
+  const range = parseRange(from, to, today);
+  const blank = (x: unknown) => x === undefined || x === null || x === "";
+  if (blank(from) && blank(to)) return { range, changed: "" };
+  if (range.from === from && range.to === to) return { range, changed: "" };
+  return { range, changed: range.from === from && ymd(to) ? "capped" : "invalid" };
+}
+
+/** The date now in a time zone ("2026-12-14"). */
+export function todayIn(timeZone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+/** Today in the viewer's club's time zone. */
+export async function clubToday(viewerId: string): Promise<string> {
+  const [o] = await sql<{ tz: string }[]>`select o.timezone as tz from person p join organization o on o.id = p.organization_id where p.id = ${viewerId}`;
+  try { return todayIn(o?.tz ?? "America/New_York"); } catch { return todayIn("America/New_York"); }
+}
+
 const year = (d: string) => d.slice(0, 4);
 const mon = (d: string) => monthDay(d).split(" ")[0];
 /** "Nov 1–30, 2026", "Nov 15 – Dec 14, 2026", "Dec 15, 2026 – Jan 13, 2027". */
@@ -41,7 +61,7 @@ export function rangeLabel(r: Range): string {
 export function csv(rows: (string | number)[][]): string {
   const cell = (v: string | number) => {
     if (typeof v === "number") return v.toFixed(2);
-    const s = /^[=+\-@]/.test(v) ? `'${v}` : v;
+    const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return rows.map((r) => r.map(cell).join(",") + "\r\n").join("");
@@ -50,13 +70,17 @@ export function csv(rows: (string | number)[][]): string {
 const usDate = (d: string) => `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}`;
 const dollars = (cents: number) => cents / 100;
 
+/** "journal-DEMO-2026-11-14-to-2026-12-13.csv": the page's links and the download agree. */
+export const fileName = (file: FileKey, demo: boolean, r: Range) => `${file}${demo ? "-DEMO" : ""}-${r.from}-to-${r.to}.csv`;
+
 export function files(p: Posted): Record<FileKey, string> {
   return {
     journal: csv([
       ["Journal No", "Journal Date", "Account Name", "Debits", "Credits", "Description", "Name"],
       ...p.journal.map((l) => [l.no, usDate(l.day), l.account, l.debit ? dollars(l.debit) : "", l.credit ? dollars(l.credit) : "", l.description, l.name]),
     ]),
-    transactions: csv([
+    // A byte-order mark so Excel opens "·", "–" and "×" correctly; the journal goes to QuickBooks as it is.
+    transactions: "\uFEFF" + csv([
       ["Date", "Basis", "Type", "Ref", "Customer", "Category", "QBO account", "Amount", "Method", "Description", "Session date", "Demo"],
       ...p.rows.map((r) => [r.day, r.basis, r.type, r.ref, r.customer, r.category, r.account, dollars(r.cents), r.method, r.description, r.sessionDay, r.demo ? "yes" : "no"]),
     ]),
@@ -132,10 +156,15 @@ export async function accountingView(viewerId: string, range: Range): Promise<Ac
     from accounting_export e left join person p on p.id = e.actor_person_id
     where e.organization_id = ${org} order by e.created_at desc limit 200`;
   const named = log.map((e) => ({ ...e, by: e.by || "Someone" }));
+  const overlapping = await sql<{ by: string | null; at: Date; from: string; to: string }[]>`
+    select trim(p.first_name || ' ' || p.last_name) as by, e.created_at as at, to_char(e.from_day, 'YYYY-MM-DD') as from, to_char(e.to_day, 'YYYY-MM-DD') as to
+    from accounting_export e left join person p on p.id = e.actor_person_id
+    where e.organization_id = ${org} and e.file = 'journal' and e.from_day <= ${range.to}::date and e.to_day >= ${range.from}::date
+    order by e.created_at desc`;
   return {
     ...posted,
     range,
-    overlaps: named.filter((e) => e.file === "journal" && e.from <= range.to && e.to >= range.from),
+    overlaps: overlapping.map((e) => ({ ...e, by: e.by || "Someone" })),
     mapping: KEYS.map((key) => ({ key, label: DEFAULTS[key].label, account: accounts[key], changed: accounts[key] !== DEFAULTS[key].account })),
     exports: named.slice(0, 20),
   };
@@ -147,7 +176,7 @@ export async function download(viewerId: string, file: FileKey, range: Range): P
   const view = await accountingView(viewerId, range);
   if (!view) return null;
   const org = (await orgOf(viewerId))!;
-  const name = `${file}${view.demo ? "-DEMO" : ""}.csv`;
+  const name = fileName(file, view.demo, range);
   await sql.begin(async (tx) => {
     const [e] = await tx<{ id: string }[]>`insert into accounting_export (organization_id, actor_person_id, from_day, to_day, file, demo)
       values (${org}, ${viewerId}, ${range.from}, ${range.to}, ${file}, ${view.demo}) returning id`;
@@ -165,7 +194,7 @@ export async function setMapping(viewerId: string, key: string, account: string)
   if (!Object.hasOwn(DEFAULTS, key)) return "invalid";
   const name = account.trim();
   // eslint-disable-next-line no-control-regex
-  if (name.length < 1 || name.length > 100 || name.includes(":") || /[\u0000-\u001f\u007f]/.test(name)) return "invalid";
+  if (name.length < 1 || name.length > 100 || name.includes(":") || /^[=+\-@]/.test(name) || /[\u0000-\u001f\u007f]/.test(name)) return "invalid";
   const k = key as Key;
   await sql.begin(async (tx) => {
     if (name === DEFAULTS[k].account) await tx`delete from accounting_mapping where organization_id = ${org} and key = ${k}`;

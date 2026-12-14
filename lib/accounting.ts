@@ -62,7 +62,7 @@ export type Posted = {
   customers: string[];
   skipped: {
     voidedCharges: number; pendingCharges: number; pendingPayments: number; failedPayments: number; refundedPayments: number;
-    freeOrders: number; cancelledDeferred: { code: string; sessionDay: string; cents: number }[];
+    freeOrders: number; undatedPayments: number; cancelledDeferred: { code: string; sessionDay: string; cents: number }[];
   };
   totals: { debit: number; credit: number; unbalanced: string[] };
   byCategory: { label: string; account: string; accrual: number; cash: number }[];
@@ -81,13 +81,16 @@ export function categoryOf(c: Pick<ChargeRec, "description" | "offeringKind" | "
   return "other";
 }
 
+/** 12 hex characters of a record's id: unique enough for any file, and "DEMO-CA-" plus it fits QuickBooks' 21-character Journal No. */
+const idRef = (id: string) => id.replace(/-/g, "").slice(0, 12);
+
 const PAYMENT_ACCOUNT: Record<PaymentRec["method"], RoleKey> = { card: "stripe", ach: "stripe", cash: "undeposited", check: "undeposited", account_credit: "customer_credits" };
 
 export function post(input: { charges: ChargeRec[]; payments: PaymentRec[]; orders: OrderRec[] }, range: { from: string; to: string }, accounts: Record<Key, string>): Posted {
   const inRange = (day: string | null) => day !== null && day >= range.from && day <= range.to;
   const journal: JournalLine[] = [];
   const rows: DetailRow[] = [];
-  const skipped: Posted["skipped"] = { voidedCharges: 0, pendingCharges: 0, pendingPayments: 0, failedPayments: 0, refundedPayments: 0, freeOrders: 0, cancelledDeferred: [] };
+  const skipped: Posted["skipped"] = { voidedCharges: 0, pendingCharges: 0, pendingPayments: 0, failedPayments: 0, refundedPayments: 0, freeOrders: 0, undatedPayments: 0, cancelledDeferred: [] };
   const no = (ref: string, demo: boolean) => (demo ? `DEMO-${ref}` : ref);
   /** One balanced entry: [key, cents] pairs, debits then credits. Zero amounts are dropped. */
   const entry = (ref: string, day: string, demo: boolean, name: string, description: string, debits: [Key, number][], credits: [Key, number][]) => {
@@ -111,12 +114,14 @@ export function post(input: { charges: ChargeRec[]; payments: PaymentRec[]; orde
     if (p.status === "pending") skipped.pendingPayments++;
     if (p.status === "failed") skipped.failedPayments++;
     if (p.status === "refunded") skipped.refundedPayments++;
+    if (p.status === "succeeded" && (p.day === null || p.at === null)) skipped.undatedPayments++;
   }
   type Ev = { at: number; order: number; charge?: ChargeRec; payment?: PaymentRec };
+  // Demo and real money on one account are kept apart, so a real payment never pays a demo charge.
   const byAccount = new Map<string, Ev[]>();
-  const add = (acct: string, e: Ev) => (byAccount.get(acct) ?? byAccount.set(acct, []).get(acct)!).push(e);
-  for (const c of input.charges) if (c.status === "posted") add(c.account, { at: c.at.getTime(), order: 0, charge: c });
-  for (const p of input.payments) if (p.status === "succeeded" && p.at && p.day) add(p.account, { at: p.at.getTime(), order: 1, payment: p });
+  const add = (acct: string, demo: boolean, e: Ev) => { const k = `${acct}|${demo}`; (byAccount.get(k) ?? byAccount.set(k, []).get(k)!).push(e); };
+  for (const c of input.charges) if (c.status === "posted") add(c.account, c.demo, { at: c.at.getTime(), order: 0, charge: c });
+  for (const p of input.payments) if (p.status === "succeeded" && p.at && p.day) add(p.account, p.demo, { at: p.at.getTime(), order: 1, payment: p });
   for (const events of byAccount.values()) {
     events.sort((a, b) => a.at - b.at || a.order - b.order);
     const open: { cents: number; key: CategoryKey }[] = [];
@@ -126,15 +131,31 @@ export function post(input: { charges: ChargeRec[]; payments: PaymentRec[]; orde
       if (e.charge) {
         const c = e.charge;
         const key = categoryOf(c);
+        if (c.cents < 0) {
+          // A correction: lowers what's owed (oldest charges first), any rest becomes credit; posts as a reversal.
+          let back = -c.cents;
+          while (back > 0 && open.length) {
+            const take = Math.min(back, open[0].cents);
+            open[0].cents -= take;
+            back -= take;
+            if (open[0].cents === 0) open.shift();
+          }
+          credit += back;
+          if (!inRange(c.day)) continue;
+          const ref = `C-${idRef(c.id)}`;
+          entry(ref, c.day, c.demo, c.customer, c.description, [[key, -c.cents]], [["ar", -c.cents]]);
+          row({ day: c.day, basis: "Accrual", type: "charge", ref: no(ref, c.demo), customer: c.customer, key, cents: c.cents, method: "", description: c.description, sessionDay: "", demo: c.demo });
+          continue;
+        }
         const use = Math.min(credit, c.cents);
         credit -= use;
         if (c.cents > use) open.push({ cents: c.cents - use, key });
         if (!inRange(c.day)) continue;
-        const ref = `C-${c.id.slice(0, 8)}`;
+        const ref = `C-${idRef(c.id)}`;
         entry(ref, c.day, c.demo, c.customer, c.description, [["ar", c.cents]], [[key, c.cents]]);
         row({ day: c.day, basis: "Accrual", type: "charge", ref: no(ref, c.demo), customer: c.customer, key, cents: c.cents, method: "", description: c.description, sessionDay: "", demo: c.demo });
         if (use > 0) {
-          const cref = `CA-${c.id.slice(0, 8)}`;
+          const cref = `CA-${idRef(c.id)}`;
           const d = `Credit on account applied to ${c.description}`;
           entry(cref, c.day, c.demo, c.customer, d, [["customer_credits", use]], [["ar", use]]);
           const base = { day: c.day, basis: "Cash" as const, type: "credit applied" as const, ref: no(cref, c.demo), customer: c.customer, method: "", description: d, sessionDay: "", demo: c.demo };
@@ -155,7 +176,7 @@ export function post(input: { charges: ChargeRec[]; payments: PaymentRec[]; orde
       }
       if (p.method !== "account_credit") credit += left;
       if (!inRange(p.day)) continue;
-      const ref = `P-${p.id.slice(0, 8)}`;
+      const ref = `P-${idRef(p.id)}`;
       const description = `Payment · ${p.method === "account_credit" ? "account credit" : p.method}`;
       entry(ref, p.day!, p.demo, p.customer, description, [[PAYMENT_ACCOUNT[p.method], p.cents]], [["ar", p.cents - left], ["customer_credits", left]]);
       if (p.method === "account_credit") continue; // no cash moves

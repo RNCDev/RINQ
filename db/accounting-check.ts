@@ -63,8 +63,8 @@ async function rulesChecks() {
   {
     const c = charge({ id: "1a2b3c4d-0000-4000-8000-000000000000" });
     const p = run({ charges: [c] });
-    ok("charge-posts", lines(p, "C-1a2b3c4d") === "Accounts Receivable (A/R) Dr 4000; Membership dues Cr 4000", lines(p, "C-1a2b3c4d"));
-    ok("charge row is Accrual", p.rows.length === 1 && p.rows[0].basis === "Accrual" && p.rows[0].type === "charge" && p.rows[0].ref === "C-1a2b3c4d");
+    ok("charge-posts", lines(p, "C-1a2b3c4d0000") === "Accounts Receivable (A/R) Dr 4000; Membership dues Cr 4000", lines(p, "C-1a2b3c4d0000"));
+    ok("charge row is Accrual", p.rows.length === 1 && p.rows[0].basis === "Accrual" && p.rows[0].type === "charge" && p.rows[0].ref === "C-1a2b3c4d0000");
     ok("charge names the customer", p.journal.every((l) => l.name === "Smith house account") && p.customers.join() === "Smith house account");
   }
   {
@@ -88,11 +88,33 @@ async function rulesChecks() {
     const p = run({ charges: [charge({ cents: 5000, day: "2026-12-01", at: at("2026-12-01") }), charge({ id: "c2c2c2c2-0000-4000-8000-000000000000", cents: 2000, description: "Snack bar: pretzel", offeringKind: null, day: "2026-12-03", at: at("2026-12-03") })],
       payments: [payment({ cents: 6000, day: "2026-12-02", at: at("2026-12-02") }), payment({ cents: 1000, day: "2026-12-04", at: at("2026-12-04") })] });
     const net = (acct: string) => p.journal.filter((l) => l.account === acct).reduce((s, l) => s + l.debit - l.credit, 0);
-    ok("credit-used: a later charge uses the credit", lines(p, "CA-c2c2c2c2") === "Accounts Receivable (A/R) Cr 1000; Customer credits Dr 1000", lines(p, "CA-c2c2c2c2"));
+    ok("credit-used: a later charge uses the credit", lines(p, "CA-c2c2c2c20000") === "Accounts Receivable (A/R) Cr 1000; Customer credits Dr 1000", lines(p, "CA-c2c2c2c20000"));
     ok("credit-used: A/R and Customer credits both end at zero", net("Accounts Receivable (A/R)") === 0 && net("Customer credits") === 0, `${net("Accounts Receivable (A/R)")}/${net("Customer credits")}`);
     ok("credit-used: Unapplied cash moves to the charge's category", cashBy(p, "Unapplied") === 0 && cashBy(p, "Snack bar") === 2000 && cashBy(p, "Membership") === 5000,
       `${cashBy(p, "Unapplied")}/${cashBy(p, "Snack bar")}/${cashBy(p, "Membership")}`);
     ok("credit-used balances", balanced(p));
+  }
+  {
+    const p = run({ charges: [charge({ id: "1a2b3c4d-5e6f-4000-8000-000000000000" })] });
+    ok("journal numbers use 12 characters of the id", p.journal.every((l) => l.no === "C-1a2b3c4d5e6f"), p.journal[0]?.no);
+  }
+  {
+    const p = run({ charges: [charge({ cents: 3000, day: "2026-12-01", at: at("2026-12-01") }), charge({ cents: 2000, description: "Snack bar: pretzel", offeringKind: null, demo: true, day: "2026-12-02", at: at("2026-12-02") })],
+      payments: [payment({ cents: 2000, demo: true })] });
+    ok("demo money pays demo charges, not real ones", cashBy(p, "Snack bar") === 2000 && cashBy(p, "Membership") === 0, `${cashBy(p, "Snack bar")}/${cashBy(p, "Membership")}`);
+  }
+  {
+    const p = run({ payments: [payment({ status: "succeeded", day: null, at: null })] });
+    ok("a succeeded payment with no date is counted as left out", p.skipped.undatedPayments === 1 && p.journal.length === 0, JSON.stringify(p.skipped));
+  }
+  {
+    const p = run({ charges: [charge({ cents: 4000, day: "2026-12-01", at: at("2026-12-01") }), charge({ id: "dddddddd-0000-4000-8000-000000000000", cents: -500, description: "Correction: overcharge", day: "2026-12-02", at: at("2026-12-02") })],
+      payments: [payment({ cents: 3500 })] });
+    ok("a negative charge posts as a reversal", lines(p, "C-dddddddd0000") === "Accounts Receivable (A/R) Cr 500; Membership dues Dr 500", lines(p, "C-dddddddd0000"));
+    ok("no negative debits or credits", p.journal.every((l) => l.debit >= 0 && l.credit >= 0));
+    ok("a negative charge lowers accrual revenue and what's owed", accrualBy(p, "Membership") === 3500 && cashBy(p, "Membership") === 3500 && cashBy(p, "Unapplied") === 0,
+      `${accrualBy(p, "Membership")}/${cashBy(p, "Membership")}/${cashBy(p, "Unapplied")}`);
+    ok("negative charge balances", balanced(p));
   }
   {
     const p = run({ charges: [charge({})], payments: [payment({ method: "account_credit" })] });
@@ -155,7 +177,7 @@ async function rulesChecks() {
   }
   {
     const p = run({ charges: [charge({ id: "1a2b3c4d-0000-4000-8000-000000000000", demo: true })], orders: [order({ demo: true })] });
-    ok("demo: Journal Nos start DEMO-", p.journal.some((l) => l.no === "DEMO-C-1a2b3c4d") && p.journal.some((l) => l.no === "DEMO-T-ACD3479KQX") && p.journal.every((l) => l.demo));
+    ok("demo: Journal Nos start DEMO-", p.journal.some((l) => l.no === "DEMO-C-1a2b3c4d0000") && p.journal.some((l) => l.no === "DEMO-T-ACD3479KQX") && p.journal.every((l) => l.demo));
     ok("demo: flagged", p.demo && p.rows.every((r) => r.demo));
     ok("not demo: no flag", !run({ charges: [charge({})] }).demo);
   }
@@ -226,14 +248,21 @@ async function dataChecks() {
     ok("csv quoting, formulas and numbers", D.csv([["a,b", 'he said "hi"', "=SUM(1)", "-x", "+1", "@me", -12.5, "plain"]]) === `"a,b","he said ""hi""",'=SUM(1),'-x,'+1,'@me,-12.50,plain\r\n`,
       JSON.stringify(D.csv([["a,b", 'he said "hi"', "=SUM(1)", "-x", "+1", "@me", -12.5, "plain"]])));
     ok("csv quotes newlines", D.csv([["a\nb"]]) === `"a\nb"\r\n`);
+    ok("csv escapes a leading tab or carriage return", D.csv([["\tcmd", "\rx"]]) === `'\tcmd,"'\rx"\r\n`, JSON.stringify(D.csv([["\tcmd", "\rx"]])));
+    ok("todayIn uses the time zone", D.todayIn("America/New_York", new Date("2026-12-15T03:00:00Z")) === "2026-12-14" && D.todayIn("Pacific/Auckland", new Date("2026-12-15T03:00:00Z")) === "2026-12-15");
+    ok("askedRange: nothing asked is not a change", D.askedRange(undefined, undefined, "2026-12-14").changed === "");
+    ok("askedRange: junk is reported", D.askedRange("2026-02-30", "2026-03-01", "2026-12-14").changed === "invalid");
+    ok("askedRange: a range past yesterday is reported as capped", JSON.stringify(D.askedRange("2026-12-01", "2026-12-31", "2026-12-14")) === JSON.stringify({ range: { from: "2026-12-01", to: "2026-12-13" }, changed: "capped" }));
+    ok("askedRange: a good range is unchanged", D.askedRange("2026-11-01", "2026-11-30", "2026-12-14").changed === "");
 
     const view = await D.accountingView(admin, JUNE);
     ok("view for the admin", view !== null && view.journal.some((l) => l.account === "Snack bar sales") && view.totals.unbalanced.length === 0);
     const files = D.files(view!);
     const jl = files.journal.split("\r\n");
     ok("journal headers", jl[0] === "Journal No,Journal Date,Account Name,Debits,Credits,Description,Name", jl[0]);
-    ok("journal dates MM/DD/YYYY and dollars", jl.some((l) => /^C-[0-9a-f]{8},06\/10\/2025,Snack bar sales,,6\.00,/.test(l)), jl.slice(1, 4).join(" | "));
-    ok("transactions headers", files.transactions.startsWith("Date,Basis,Type,Ref,Customer,Category,QBO account,Amount,Method,Description,Session date,Demo\r\n"));
+    ok("journal dates MM/DD/YYYY and dollars", jl.some((l) => /^C-[0-9a-f]{12},06\/10\/2025,Snack bar sales,,6\.00,/.test(l)), jl.slice(1, 4).join(" | "));
+    ok("transactions starts with a byte-order mark for Excel; the journal doesn't", files.transactions.startsWith("\uFEFFDate,") && files.journal.startsWith("Journal No,"));
+    ok("transactions headers", files.transactions.replace(/^\uFEFF/, "").startsWith("Date,Basis,Type,Ref,Customer,Category,QBO account,Amount,Method,Description,Session date,Demo\r\n"));
     ok("customers list", files.customers.split("\r\n")[0] === "Name" && files.customers.includes(NAME));
 
     ok("no permission: view null", (await D.accountingView(other, JUNE)) === null);
@@ -241,12 +270,15 @@ async function dataChecks() {
     ok("no permission: mapping refused", (await D.setMapping(other, "snack_bar", "Concessions")) === "notfound");
 
     const dl = await D.download(admin, "journal", JUNE);
-    ok("download names the file", dl?.name === "journal.csv" && dl.body.startsWith("Journal No,"), dl?.name);
+    ok("download names the file with its dates", dl?.name === "journal-2025-06-01-to-2025-06-30.csv" && dl.body.startsWith("Journal No,"), dl?.name);
     const [{ n: exports }] = await sql<{ n: number }[]>`select count(*)::int n from accounting_export where from_day = '2025-06-01' and file = 'journal'`;
     const [{ n: audits }] = await sql<{ n: number }[]>`select count(*)::int n from audit_event where action = 'accounting.export' and after->>'range' = 'Jun 1–30, 2025'`;
     ok("download is logged", exports === 1 && audits === 1, `${exports}/${audits}`);
     const later = await D.accountingView(admin, { from: "2025-06-15", to: "2025-07-15" });
     ok("overlap: a later range names the earlier export", later!.overlaps.length === 1 && later!.overlaps[0].from === "2025-06-01" && later!.exports.length >= 1);
+    await sql`insert into accounting_export (organization_id, actor_person_id, from_day, to_day, file, created_at)
+      select ${org}, ${admin}, '2025-01-01', '2025-01-02', 'transactions', now() + make_interval(secs => g) from generate_series(1, 205) g`;
+    ok("overlap: found past the newest 200 exports", (await D.accountingView(admin, { from: "2025-06-15", to: "2025-07-15" }))!.overlaps.length === 1);
     ok("overlap: a range after it doesn't", (await D.accountingView(admin, { from: "2025-07-01", to: "2025-07-31" }))!.overlaps.length === 0);
     await D.download(admin, "transactions", { from: "2025-08-01", to: "2025-08-31" });
     ok("overlap: only journals count", (await D.accountingView(admin, { from: "2025-08-01", to: "2025-08-31" }))!.overlaps.length === 0);
@@ -255,6 +287,7 @@ async function dataChecks() {
     ok("mapping refuses blank", (await D.setMapping(admin, "snack_bar", "  ")) === "invalid");
     ok("mapping refuses 101 characters", (await D.setMapping(admin, "snack_bar", "x".repeat(101))) === "invalid");
     ok("mapping refuses control characters", (await D.setMapping(admin, "snack_bar", "Snack\u0007bar")) === "invalid");
+    ok("mapping refuses a leading = + - @", (await Promise.all(["=Income", "+Income", "-Income", "@Income"].map((a) => D.setMapping(admin, "snack_bar", a)))).every((r) => r === "invalid"));
     ok("mapping refuses an unknown key", (await D.setMapping(admin, "__proto__", "Concessions")) === "invalid");
     ok("mapping saves", (await D.setMapping(admin, "snack_bar", " Concessions ")) === "ok");
     const mapped = await D.accountingView(admin, JUNE);
