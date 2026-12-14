@@ -2,6 +2,7 @@ import Link from "next/link";
 import { unreadTotal } from "@/lib/messages";
 import { TAB_HREF, TAB_LABEL, tabsFor, type Tab } from "@/lib/nav";
 import { logOut } from "./actions";
+import { MoreMenu } from "./MoreMenu";
 import { Avatar, Icon } from "./ui";
 
 type Current = Tab | "login" | "signup";
@@ -49,7 +50,7 @@ export async function AppBar({ who, current, tabs }: { who?: { id: string; first
             </Link>
           ))}
           {/* Keyed by page so the sheet starts closed after moving to another tab. */}
-          <details key={current ?? "none"} className="tabbar__more">
+          <MoreMenu key={current ?? "none"} className="tabbar__more">
             <summary className={`tabbar__item${inMore ? " is-current" : ""}`}>
               <span className="tabbar__icon"><Icon name="more" size={22} /></span>
               More
@@ -64,7 +65,7 @@ export async function AppBar({ who, current, tabs }: { who?: { id: string; first
                 <form action={logOut}><button className="tabbar__link tabbar__btn" type="submit">Log out</button></form>
               </div>
             </div>
-          </details>
+          </MoreMenu>
         </nav>
       )}
     </header>
