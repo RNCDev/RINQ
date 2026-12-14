@@ -12,12 +12,13 @@ const TEAM: PermissionKey[] = ["team.manage", "messages.moderate", "messages.ann
 
 /** Role key → its default permissions. A key not listed here gets none. */
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
-  [CLUB_ADMIN_KEY]: [...CLUB, "roles.manage", "audit.view", "forms.manage", "medical.view", "tickets.sell", "tickets.manage", "accounts.export"],
+  [CLUB_ADMIN_KEY]: [...CLUB, "roles.manage", "audit.view", "forms.manage", "medical.view", "tickets.sell", "tickets.manage", "accounts.export", "facility.view", "facility.manage"],
   commissioner: CLUB,
   league_owner: CLUB,
-  club_staff: [...CLUB, "tickets.sell"],
+  club_staff: [...CLUB, "tickets.sell", "facility.view"],
   board_member: CLUB,
-  front_desk: [...CLUB, "tickets.sell"],
+  front_desk: [...CLUB, "tickets.sell", "facility.view"],
+  facilities: ["club.view", "facility.view", "facility.manage"],
   team_owner: TEAM,
   team_manager: TEAM,
   program_head: TEAM,
@@ -34,6 +35,9 @@ export const CLUB_ADMIN = {
   description: "Manages roles and who holds them. Built in: it can't be retired.",
 };
 
+/** The Facilities role: created when missing, so a club has someone to run work orders and closures. */
+export const FACILITIES = { key: "facilities", name: "Facilities", tier: "staff", description: "Runs the building: work orders, readings, closures and locker rooms." };
+
 /**
  * Makes sure an organization has its default roles working. Idempotent, and never undoes
  * an admin's edit: defaults go only to roles with no permissions and no change-log entry.
@@ -49,6 +53,9 @@ export async function ensureDefaultRoles(orgId: string) {
     await tx`insert into role_type (organization_id, key, name, tier, description, is_system)
       select ${orgId}, ${CLUB_ADMIN.key}, ${CLUB_ADMIN.name}, ${CLUB_ADMIN.tier}, ${CLUB_ADMIN.description}, true
       where not exists (select 1 from role_type where organization_id = ${orgId} and key = ${CLUB_ADMIN.key})`;
+    await tx`insert into role_type (organization_id, key, name, tier, description, is_system)
+      select ${orgId}, ${FACILITIES.key}, ${FACILITIES.name}, ${FACILITIES.tier}, ${FACILITIES.description}, false
+      where not exists (select 1 from role_type where organization_id = ${orgId} and key = ${FACILITIES.key})`;
     const pairs = Object.entries(DEFAULT_ROLE_PERMISSIONS).flatMap(([key, ps]) => ps.map((p) => [key, p]));
     await tx`insert into role_permission (organization_id, role_type_id, permission)
       select r.organization_id, r.id, d.permission

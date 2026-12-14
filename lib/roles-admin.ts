@@ -277,6 +277,12 @@ export function describe(e: Pick<Ev, "action" | "before" | "after">): string {
     case "tickets.series": return `changed ${a.name}: ${a.changes}`;
     case "tickets.override": return `changed tickets for ${q(a.title)} on ${a.day}: ${a.changes}`;
     case "billing.standing": return `${a.account}: ${a.label}`;
+    case "facility.layout": return `moved ${a.rooms} ${a.rooms === 1 ? "room" : "rooms"} on the floor plan`;
+    case "facility.closure": return `${a.space} closed ${a.when}: ${a.reason}`;
+    case "facility.closure_end": return `${a.space} reopened`;
+    case "facility.work_order": return `Work order #${a.number} ${a.what}`;
+    case "facility.reading": return `${a.equipment}: ${a.label} ${a.value} ${a.unit}`;
+    case "facility.locker": return `${a.room} given to ${a.label} for ${a.session}`;
     case "accounting.export": return `exported ${a.file} for ${a.range} for QuickBooks`;
     case "accounting.mapping": return `mapped ${a.label} to ${q(a.account)}`;
     case "attendance.take": return `took attendance for ${q(a.title)} on ${a.day} (${a.present} present, ${a.absent} absent, ${a.excused} excused)`;

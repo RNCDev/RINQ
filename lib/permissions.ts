@@ -5,7 +5,7 @@
  */
 export type PermissionKey = "club.view" | "people.search" | "accounts.view" | "team.manage" | "roles.manage" | "audit.view"
   | "messages.inbox" | "messages.announce" | "messages.moderate" | "forms.manage" | "medical.view"
-  | "tickets.sell" | "tickets.manage" | "accounts.export";
+  | "tickets.sell" | "tickets.manage" | "accounts.export" | "facility.view" | "facility.manage";
 
 export type Permission = {
   key: PermissionKey;
@@ -29,6 +29,8 @@ export const PERMISSIONS: Permission[] = [
   { key: "tickets.sell", label: "Sell tickets", description: "The Front desk: check people in, sell walk-ins, look up members.", scopable: false },
   { key: "tickets.manage", label: "Set ticket prices", description: "Prices, member discount and capacity for public sessions.", scopable: false },
   { key: "accounts.export", label: "Export to QuickBooks", description: "Download the club's journal and change how RINQ's money maps to QuickBooks accounts.", scopable: false },
+  { key: "facility.view", label: "See the facility", description: "The Facility tab: both floors, rooms, work orders and closures.", scopable: false },
+  { key: "facility.manage", label: "Manage the facility", description: "Edit the layout, run work orders, log readings, close rooms and the rink, and change locker rooms.", scopable: false },
   { key: "messages.moderate", label: "Moderate group chat", description: "Pin, unpin and remove messages in a team or division chat.", scopable: true },
 ];
 

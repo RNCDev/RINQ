@@ -25,7 +25,8 @@
     "db:rsvp:check": "tsx db/rsvp-check.ts",
     "db:tickets:check": "tsx db/tickets-check.ts",
     "db:accounting:check": "tsx db/accounting-check.ts",
-    "db:billing:check": "tsx db/billing-check.ts"
+    "db:billing:check": "tsx db/billing-check.ts",
+    "db:facility:check": "tsx db/facility-check.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

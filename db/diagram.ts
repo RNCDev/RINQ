@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getTableConfig, PgEnum, PgTable } from "drizzle-orm/pg-core";
 import * as accounting from "./schema/accounting";
+import * as operations from "./schema/operations";
 import * as audit from "./schema/audit";
 import * as messages from "./schema/messages";
 import * as forms from "./schema/forms";
@@ -36,6 +37,7 @@ const AREAS: { key: string; title: string; blurb: string; mod: Record<string, un
   { key: "messages", title: "Messages", blurb: "Group chats, each person's thread with the club office, and club announcements. Pins, removals and who has read up to when.", mod: messages },
   { key: "forms", title: "Forms", blurb: "The club's versioned waiver, code of conduct, medical form and photo release; who signed which version each season; medical details and emergency contacts.", mod: forms },
   { key: "tickets", title: "Tickets", blurb: "Public skating tickets. A series holds prices, member discount and capacity for its sessions, and a session can override any of them. Orders stand alone (guests have no house account): a code, a buyer, lines priced when sold, a total, and valid, checked in or void.", mod: tickets },
+  { key: "operations", title: "Operations", blurb: "The building's plant and upkeep: equipment with readings, recurring maintenance, numbered work orders and their notes, closures of a space (each cancels its sessions, refunds tickets and messages families once), and locker rooms given to teams around sessions.", mod: operations },
   { key: "accounting", title: "Accounting", blurb: "How RINQ's money maps to QuickBooks account names (only where the default was changed), and which date ranges were exported.", mod: accounting },
   { key: "audit", title: "Change log", blurb: "Who changed what and when, with the before and after. Role and permission changes write here.", mod: audit },
 ];
