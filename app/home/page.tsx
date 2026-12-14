@@ -1,3 +1,4 @@
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { catchUpFor } from "@/lib/billing-data";
 import { addDays, clock, colorOf, monthDay, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, timeSpan } from "@/lib/cal";
@@ -11,7 +12,7 @@ import { facilityCatchUpFor } from "@/lib/facility-data";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { toggleSignup } from "../schedule/actions";
-import { Avatar, countdown, Insight, PageHead, usd } from "../ui";
+import { Avatar, countdown, Icon, Insight, PageHead, usd } from "../ui";
 import { myForms, owing } from "@/lib/forms";
 import { myAnswers } from "@/lib/rsvp";
 import { AnswerForm, ANSWER_TEXT } from "../schedule/Answers";
@@ -37,9 +38,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
     scheduledTeams(me.organizationId, me.id), can(me.id, "club.view"), can(me.id, "roles.manage"),
   ]);
   const officeReply = (await myConversations(me.id)).find((c) => c.kind === "office" && c.unread > 0);
-  const forms = await myForms(me.id);
-  // The next team session in a week that someone in the household still has to answer.
-  const ask = (await myAnswers(me.id, 7)).filter((s) => !s.past).map((s) => ({ s, p: s.people.find((x) => x.answer === null) })).find((x) => x.p);
+  const [forms, answers] = await Promise.all([myForms(me.id), myAnswers(me.id, 7)]);
   const owesForms = forms.season ? forms.people.filter((p) => p.asked && p.status !== "done" && (p.id === me.id ? p.canSign : p.canSign || p.canEditMedical)) : [];
   const teamOwing = (await Promise.all(managed.map(async (t) => ({ ...t, owe: await owing([t.teamId]) })))).filter((t) => t.owe > 0).sort((a, b) => b.owe - a.owe);
   const hasIce = new Set(iced.map((t) => t.id));
@@ -65,11 +64,78 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const whoFor = (why: string[]) => why.filter((w) => kidName.has(w)).map((w) => kidName.get(w)).join(" and ") || null;
   const now = Date.now();
   const next = upcoming.find((s) => s.status !== "cancelled" && new Date(s.startsAt).getTime() > now);
+  // "Are you coming?" for the next session is answered on its card; the to-do list asks about the next unanswered one after it.
+  const nextAsk = next ? answers.find((s) => s.id === next.id && !s.past) : undefined;
+  const ask = answers.filter((s) => !s.past && s.id !== nextAsk?.id).map((s) => ({ s, p: s.people.find((x) => x.answer === null) })).find((x) => x.p);
+  const standing = accts.find((a) => a.balanceCents > 0)?.standing;
   const atRisk = upcoming.find((s) => s.kind === "shared" && s.status === "tentative" && !s.past && s.why.includes("you") && s.hosts < s.minHosts);
   const liveWeek = week.filter((s) => s.status !== "cancelled");
   const people = new Set(liveWeek.flatMap((s) => [...s.why.filter((w) => kidName.has(w)), ...(s.why.some((w) => w === "you" || w === "manage") ? ["me"] : [])]));
   const isNew = welcome === "1" || (!teams.length && !family.length && !managed.length && !roles.length);
   const others = household.filter((p) => p.id !== me.id);
+
+  // Most urgent first: what is cancelled without you, answers your coach needs, forms, then money and news.
+  const todos: ReactNode[] = [
+    isNew && (
+      <Insight key="new" tone="info" icon="spark" eyebrow="Welcome to RINQ" title="Your account is set up"
+        text="When a coach or the front desk adds you or your kids to a roster, your ice shows up here and on your schedule." />
+    ),
+    atRisk && (
+      <Insight key="host" tone="bad" icon="alert"
+        eyebrow={`${relativeDay(atRisk.day, today)} ${clock(atRisk.startMin)} · needs a host`}
+        title={`${shortTitle(atRisk.title)} has no host`}
+        text={`${atRisk.signups} signed up. It is cancelled unless someone hosts.`}
+        action={
+          <form action={toggleSignup}>
+            <input type="hidden" name="sessionId" value={atRisk.id} />
+            <input type="hidden" name="role" value="host" />
+            <button className="rq-btn rq-btn--sm rq-btn--primary" type="submit">I&apos;ll host</button>
+          </form>
+        } />
+    ),
+    ask && (
+      <Insight key="ask" tone="info" icon="users" eyebrow={`${relativeDay(ask.s.day, today)} · ${clock(ask.s.startMin)}`}
+        title={`Are you coming? ${ask.p!.id === me.id ? "You" : ask.p!.name.split(" ")[0]}, ${shortTitle(ask.s.title)}`}
+        text={`${ask.s.space}. Your coach sees the answer${ask.s.people.length > 1 ? `; ${ask.s.people.filter((x) => x.answer).map((x) => `${x.name.split(" ")[0]}: ${ANSWER_TEXT[x.answer!]}`).join(", ") || "nobody else has answered yet"}` : ""}.`}
+        action={<AnswerForm sessionId={ask.s.id} personId={ask.p!.id} current={null} note={null} back="/home" compact />} />
+    ),
+    owesForms.length > 0 && (() => {
+      const p = owesForms.find((x) => x.id !== me.id) ?? owesForms[0];
+      const who = p.name.split(" ")[0];
+      const title = p.id === me.id ? `Your forms for ${forms.season!.name}` : p.status === "waiver" ? `Sign the waiver for ${who}` : `Forms for ${who}`;
+      return (
+        <Insight key="forms" tone="warn" icon="shield" eyebrow="Forms" title={title}
+          text={`${owesForms.map((x) => `${x.id === me.id ? "You" : x.name.split(" ")[0]}: ${STATUS[x.status].text.toLowerCase()}`).join(" · ")}. Registering isn't blocked.`}
+          action={<Link className="rq-btn rq-btn--sm" href="/account/forms">Open forms</Link>} />
+      );
+    })(),
+    teamOwing.length > 0 && (
+      <Insight key="team-forms" tone="warn" icon="shield" eyebrow="Your team"
+        title={`${teamOwing[0].owe} ${teamOwing[0].owe === 1 ? "player" : "players"} on ${teamOwing[0].team} still owe forms`}
+        text="Waiver, code of conduct or medical review. Their families see it on Home."
+        action={<Link className="rq-btn rq-btn--sm" href={`/teams?team=${teamOwing[0].teamId}`}>See the roster</Link>} />
+    ),
+    closing && (
+      <Insight key="closing" tone="warn" icon="clock" eyebrow={`Registration closes ${monthDay(closing.closes!)}`} title={`${closing.name} is closing soon`}
+        text={`${closing.capacity === null ? "Open" : `${closing.capacity - closing.taken} ${closing.capacity - closing.taken === 1 ? "spot" : "spots"} left`} · ${usd(closing.priceCents)}`}
+        action={<Link className="rq-btn rq-btn--sm" href="/register">Register</Link>} />
+    ),
+    balance > 0 && (
+      <Insight key="balance" tone="warn" icon="alert" eyebrow={`House account${standing ? ` · ${standingText[standing] ?? standing}` : ""}`} title={`Balance due: ${usd(balance)}`}
+        text="Snack bar, pro shop and program fees since your last payment (made up for the demo)."
+        action={<Link className="rq-btn rq-btn--sm" href="/account">See account</Link>} />
+    ),
+    officeReply && (
+      <Insight key="office" tone="info" icon="chat" eyebrow="Messages" title="The club office wrote to you"
+        text={<span className="todos__clip">{officeReply.last ?? ""}</span>} action={<Link className="rq-btn rq-btn--sm" href={`/messages/${officeReply.id}`}>Read it</Link>} />
+    ),
+    noGuardian > 0 && (
+      <Insight key="guardians" tone="warn" icon="shield" eyebrow="Rosters"
+        title={`${noGuardian} ${noGuardian === 1 ? "minor has" : "minors have"} no guardian on file`}
+        text="Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out."
+        action={<Link className="rq-btn rq-btn--sm" href="/club">Open Club</Link>} />
+    ),
+  ].filter(Boolean);
 
   return (
     <>
@@ -90,77 +156,57 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
           )}
           {!liveWeek.length && clubView
             ? <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
-            : <Link className="rq-btn" href="/schedule">See your week</Link>}
+            : !next && <Link className="rq-btn" href="/schedule">See your week</Link>}
         </PageHead>
 
-        <div className="insights">
-            <Insight tone="info" icon="spark" eyebrow="Try this" title={hint.title} text={hint.text}
-              action={<Link className="rq-btn rq-btn--primary" href={hint.href}>{hint.cta}</Link>} />
-            {balance > 0 && (
-              <Insight tone="warn" icon="alert" eyebrow="House account" title={`Balance due: ${usd(balance)}`}
-                text="Snack bar, pro shop and program fees since your last payment (made up for the demo)."
-                action={<Link className="rq-btn" href="/account">See account</Link>} />
-            )}
-            {closing && (
-              <Insight tone="warn" icon="clock" eyebrow={`Registration closes ${monthDay(closing.closes!)}`} title={`${closing.name} is closing soon`}
-                text={`${closing.capacity === null ? "Open" : `${closing.capacity - closing.taken} ${closing.capacity - closing.taken === 1 ? "spot" : "spots"} left`} · ${usd(closing.priceCents)}`}
-                action={<Link className="rq-btn" href="/register">Register</Link>} />
-            )}
-            {isNew && (
-              <Insight tone="info" icon="spark" eyebrow="Welcome to RINQ" title="Your account is set up"
-                text="When a coach or the front desk adds you or your kids to a roster, your ice shows up here and on your schedule." />
-            )}
-            {officeReply && (
-              <Insight tone="info" icon="users" eyebrow="Messages" title="The club office wrote to you"
-                text={officeReply.last ?? ""} action={<Link className="rq-btn" href={`/messages/${officeReply.id}`}>Read it</Link>} />
-            )}
-            {ask && (
-              <Insight tone="info" icon="users" eyebrow={`${relativeDay(ask.s.day, today)} · ${clock(ask.s.startMin)}`}
-                title={`Are you coming? ${ask.p!.id === me.id ? "You" : ask.p!.name.split(" ")[0]}, ${shortTitle(ask.s.title)}`}
-                text={`${ask.s.space}. Your coach sees the answer${ask.s.people.length > 1 ? `; ${ask.s.people.filter((x) => x.answer).map((x) => `${x.name.split(" ")[0]}: ${ANSWER_TEXT[x.answer!]}`).join(", ") || "nobody else has answered yet"}` : ""}.`}
-                action={<AnswerForm sessionId={ask.s.id} personId={ask.p!.id} current={null} note={null} back="/home" compact />} />
-            )}
-            {owesForms.length > 0 && (() => {
-              const p = owesForms.find((x) => x.id !== me.id) ?? owesForms[0];
-              const who = p.name.split(" ")[0];
-              const title = p.id === me.id ? `Your forms for ${forms.season!.name}` : p.status === "waiver" ? `Sign the waiver for ${who}` : `Forms for ${who}`;
-              return (
-                <Insight tone="warn" icon="shield" eyebrow="Forms" title={title}
-                  text={`${owesForms.map((x) => `${x.id === me.id ? "You" : x.name.split(" ")[0]}: ${STATUS[x.status].text.toLowerCase()}`).join(" · ")}. Coaches see who still owes forms; registering isn't blocked.`}
-                  action={<Link className="rq-btn" href="/account/forms">Open forms</Link>} />
-              );
-            })()}
-            {teamOwing.length > 0 && (
-              <Insight tone="warn" icon="shield" eyebrow="Forms"
-                title={`${teamOwing[0].owe} ${teamOwing[0].owe === 1 ? "player" : "players"} on ${teamOwing[0].team} still owe forms`}
-                text="Waiver, code of conduct or medical review for this season. Their families see it on Home."
-                action={<Link className="rq-btn" href={`/teams?team=${teamOwing[0].teamId}`}>See the roster</Link>} />
-            )}
-            {next && (
-              <Insight tone="ok" icon="clock"
-                eyebrow={[relativeDay(next.day, today), countdown(new Date(next.startsAt).getTime() - now)].filter(Boolean).join(" · ")}
-                title={<>{whoFor(next.why) ? `${whoFor(next.why)}, ` : ""}{shortTitle(next.title)} at {clock(next.startMin)}</>}
-                text={<>{next.space}{next.locker ? ` · ${next.locker}` : ""}{next.why.includes("manage") ? " · you manage this team" : ""}</>} />
-            )}
-            {atRisk && (
-              <Insight tone="bad" icon="alert"
-                eyebrow={`${relativeDay(atRisk.day, today)} ${clock(atRisk.startMin)} · needs a host`}
-                title={`${shortTitle(atRisk.title)} has no host`}
-                text={`${atRisk.signups} signed up. It is cancelled unless someone hosts.`}
-                action={
-                  <form action={toggleSignup}>
-                    <input type="hidden" name="sessionId" value={atRisk.id} />
-                    <input type="hidden" name="role" value="host" />
-                    <button className="rq-btn rq-btn--primary" type="submit">I&apos;ll host this skate</button>
-                  </form>
-                } />
-            )}
-            {noGuardian > 0 && (
-              <Insight tone="warn" icon="shield" eyebrow="Rosters"
-                title={`${noGuardian} ${noGuardian === 1 ? "minor has" : "minors have"} no guardian on file`}
-                text="Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out."
-                action={<Link className="rq-btn" href="/club">Open Club</Link>} />
-            )}
+        <Link className="trythis" href={hint.href}>
+          <span className="trythis__icon"><Icon name="spark" size={16} /></span>
+          <span className="rq-label">Try this</span>
+          <span className="grow">{hint.title}</span>
+          <span aria-hidden="true">→</span>
+        </Link>
+
+        <div className={`hometop${next ? "" : " hometop--solo"}`}>
+          {next && (
+            <section data-theme="night" className="nextup" aria-labelledby="nextup"
+              style={{ "--accent": `var(--prog-${colorOf(next.division)}-ink)` } as CSSProperties}>
+              <div className="nextup__when">
+                <span className="nextup__dot" aria-hidden="true" />
+                {[relativeDay(next.day, today), countdown(new Date(next.startsAt).getTime() - now)].filter(Boolean).join(" · ")}
+              </div>
+              <h2 id="nextup" className="nextup__title">
+                {whoFor(next.why) && <span className="nextup__who">{whoFor(next.why)}</span>}
+                {shortTitle(next.title)}
+              </h2>
+              <dl className="nextup__facts">
+                <div><dt>Time</dt><dd className="nextup__time">{timeSpan(next.startMin, next.endMin)}</dd></div>
+                <div><dt>Where</dt><dd>{next.space}</dd></div>
+                {next.locker && <div><dt>Locker room</dt><dd>{next.locker.replace(/^Locker room\s*/i, "")}</dd></div>}
+              </dl>
+              {nextAsk && (
+                <div className="nextup__ask">
+                  <div className="nextup__label">Are you coming? <span className="muted">Your coach sees the answer.</span></div>
+                  {nextAsk.people.map((p) => (
+                    <div key={p.id} className="nextup__person">
+                      <span className="nextup__name">{p.id === me.id ? "You" : p.name.split(" ")[0]}</span>
+                      <AnswerForm sessionId={nextAsk.id} personId={p.id} current={p.answer} note={p.note} back="/home" compact />
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="nextup__foot">
+                {next.why.includes("manage") && <span>You manage this team</span>}
+                <Link href="/schedule">See your week →</Link>
+              </div>
+            </section>
+          )}
+
+          <section className="section" aria-labelledby="todo">
+            <div className="section__head"><h2 id="todo" className="section__title">To do</h2></div>
+            <div className={next ? "todos" : "todos todos--grid"}>
+              {todos.length ? todos : <div className="todos__empty">Nothing is waiting on you.</div>}
+            </div>
+          </section>
         </div>
 
         <div className="split">
@@ -264,7 +310,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
           </div>
 
           <aside className="section" style={{ gap: "var(--space-4)" }} aria-label="Account and roles">
-            <div className="rq-card">
+            {/* A balance due is already on the to-do list. */}
+            {!(balance > 0) && <div className="rq-card">
               <span className="rq-label">House account</span>
               {accts.length === 0 ? <span className="empty">No house account yet.</span> : accts.map((a) => (
                 <div key={a.account} className="rq-stack" style={{ gap: "var(--space-2)" }}>
@@ -272,7 +319,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
                   <div className="small muted">{a.account} · {a.members} {a.members === 1 ? "person" : "people"}</div>
                 </div>
               ))}
-            </div>
+            </div>}
             <div className="rq-card">
               <span className="rq-label">Your roles</span>
               {roles.length === 0 ? <span className="empty">No roles yet.</span> : (

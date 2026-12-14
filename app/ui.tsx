@@ -18,6 +18,10 @@ const ICONS: Record<string, ReactNode> = {
   users: <><circle cx="9" cy="8" r="4" /><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" /></>,
   spark: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />,
   shield: <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" />,
+  home: <path d="M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10" />,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
+  chat: <path d="M4 5h16v11H9l-5 4V5Z" />,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
 };
 export function Icon({ name, size = 20 }: { name: keyof typeof ICONS | string; size?: number }) {
   return (
