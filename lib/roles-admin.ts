@@ -276,6 +276,8 @@ export function describe(e: Pick<Ev, "action" | "before" | "after">): string {
     case "tickets.void": return `voided ticket ${a.code} for ${q(a.title)} on ${a.day}`;
     case "tickets.series": return `changed ${a.name}: ${a.changes}`;
     case "tickets.override": return `changed tickets for ${q(a.title)} on ${a.day}: ${a.changes}`;
+    case "accounting.export": return `exported ${a.file} for ${a.range} for QuickBooks`;
+    case "accounting.mapping": return `mapped ${a.label} to ${q(a.account)}`;
     case "attendance.take": return `took attendance for ${q(a.title)} on ${a.day} (${a.present} present, ${a.absent} absent, ${a.excused} excused)`;
     default: return e.action;
   }

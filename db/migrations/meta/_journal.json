@@ -43,6 +43,13 @@
       "when": 1797253024335,
       "tag": "0005_late_wrecker",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797259107994,
+      "tag": "0006_accounting_export",
+      "breakpoints": true
     }
   ]
 }
