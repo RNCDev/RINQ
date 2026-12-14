@@ -12,6 +12,7 @@ import { Answers, RSVP_ERRORS } from "./Answers";
 import { myAnswers } from "@/lib/rsvp";
 
 import { DayTimeline } from "../DayTimeline";
+import { SubTabs } from "../SubTabs";
 
 export const dynamic = "force-dynamic";
 
@@ -152,33 +153,89 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         )}
 
         {view === "my" ? (
-          <section className="rq-lanes" aria-label="Your week, one row per person">
-            <div className="rq-lanes__row rq-lanes__row--head">
-              <div className="rq-lanes__who"><span className="rq-label">Person</span></div>
-              {days.map((d) => (
-                <div key={d} className={`rq-lanes__day${d === today ? " rq-lanes__day--today" : ""}`}>
-                  <div className="rq-label">{WEEKDAYS[weekdayOf(d)]}{d === today ? " · Today" : ""}</div>
-                  <div className="week__date">{dayNum(d)}</div>
-                  {closures.filter((c) => c.day === d).map((c) => <ClosureNote key={c.id} c={c} />)}
-                </div>
-              ))}
-            </div>
-            <Lane
-              who={<><Avatar first={me.preferredName ?? me.firstName} last={me.lastName} /><div><strong>You</strong><small>Your teams and the ones you run</small></div></>}
-              days={days} today={today} nowMin={nowMin}
-              sessions={sessions.filter((s) => s.why.includes("you") || (s.why.includes("manage") && !s.why.some((w) => kidName.has(w))))}
-              note={(s) => (s.why.includes("manage") && !s.why.includes("you") ? "You manage" : null)}
-            />
-            {kids.map((k) => (
+          <SubTabs label="Your week" tabs={[
+            { id: "week", label: "The week" },
+            ...(answers.length > 0 || rsvpError ? [{ id: "coming", label: "Are you coming?", count: answers.filter((s) => !s.past).reduce((n, s) => n + s.people.filter((p) => p.answer === null).length, 0), tone: "warn" as const }] : []),
+            ...(openIce.length > 0 ? [{ id: "open", label: "Open ice", count: openIce.length }] : []),
+          ]}>
+            <section className="rq-lanes" aria-label="Your week, one row per person">
+              <div className="rq-lanes__row rq-lanes__row--head">
+                <div className="rq-lanes__who"><span className="rq-label">Person</span></div>
+                {days.map((d) => (
+                  <div key={d} className={`rq-lanes__day${d === today ? " rq-lanes__day--today" : ""}`}>
+                    <div className="rq-label">{WEEKDAYS[weekdayOf(d)]}{d === today ? " · Today" : ""}</div>
+                    <div className="week__date">{dayNum(d)}</div>
+                    {closures.filter((c) => c.day === d).map((c) => <ClosureNote key={c.id} c={c} />)}
+                  </div>
+                ))}
+              </div>
               <Lane
-                key={k.id}
-                who={<><Avatar first={k.firstName} last={k.name.split(" ").slice(-1)[0]} color={colorOf(k.division)} /><div><strong>{k.firstName}{k.age !== null ? `, ${k.age}` : ""}</strong><small>{k.teams?.split(" · ")[0] ?? "No team yet"}</small></div></>}
+                who={<><Avatar first={me.preferredName ?? me.firstName} last={me.lastName} /><div><strong>You</strong><small>Your teams and the ones you run</small></div></>}
                 days={days} today={today} nowMin={nowMin}
-                sessions={sessions.filter((s) => s.why.includes(k.id))}
-                note={(s) => (s.why.includes("manage") ? "You manage" : null)}
+                sessions={sessions.filter((s) => s.why.includes("you") || (s.why.includes("manage") && !s.why.some((w) => kidName.has(w))))}
+                note={(s) => (s.why.includes("manage") && !s.why.includes("you") ? "You manage" : null)}
               />
-            ))}
-          </section>
+              {kids.map((k) => (
+                <Lane
+                  key={k.id}
+                  who={<><Avatar first={k.firstName} last={k.name.split(" ").slice(-1)[0]} color={colorOf(k.division)} /><div><strong>{k.firstName}{k.age !== null ? `, ${k.age}` : ""}</strong><small>{k.teams?.split(" · ")[0] ?? "No team yet"}</small></div></>}
+                  days={days} today={today} nowMin={nowMin}
+                  sessions={sessions.filter((s) => s.why.includes(k.id))}
+                  note={(s) => (s.why.includes("manage") ? "You manage" : null)}
+                />
+              ))}
+            </section>
+          {view === "my" && (answers.length > 0 || rsvpError) && (
+            <section className="section" aria-label="Are you coming?">
+              <div className="tabhead">
+                <span className="small muted">Practices and games in the next week. Your coach sees your answers.</span>
+              </div>
+              {rsvpError && <p className="formerror" role="alert">{rsvpError}</p>}
+              <Answers sessions={answers} back={`/schedule?view=my&week=${monday}`}
+                label={(s) => `${relativeDay(s.day, today)} · ${clock(s.startMin)} · ${shortTitle(s.title)} · ${s.space}`} />
+            </section>
+          )}
+          {openIce.length > 0 && (
+            <section className="section" aria-label="Open ice you can join">
+              <div className="tabhead"><span className="small muted">Shared skates you can sign up for or host.</span></div>
+              <div className="openice">
+                {openIce.map((s) => {
+                  const pct = Math.min(100, Math.round((s.signups / Math.max(1, s.minSignups)) * 100));
+                  const short = Math.max(0, s.minSignups - s.signups);
+                  return (
+                    <div key={s.id} className="rq-card openice__card">
+                      <span className="rq-ring-wrap" role="img" aria-label={signupText(s)}>
+                        <span className="rq-ring" style={{ ["--value" as string]: pct }} />
+                        <span className="rq-ring__count">{s.signups < s.minSignups ? `${s.signups}/${s.minSignups}` : s.signups}</span>
+                      </span>
+                      <div className="grow">
+                        <strong>{shortTitle(s.title)}</strong>
+                        <div className="small muted">{relativeDay(s.day, today)} {clock(s.startMin)} · {s.space}</div>
+                        <div className="small" style={{ color: s.hosts < s.minHosts ? "var(--bad-ink)" : "var(--ink-muted)" }}>
+                          {s.hosts < s.minHosts ? "Needs a host" : "Host set"}
+                          {" · "}{short > 0 ? `${short} more to confirm` : s.status === "confirmed" ? "Confirmed" : "Enough skaters"}
+                        </div>
+                      </div>
+                      <div className="openice__actions">
+                        <form action={toggleSignup}>
+                          <input type="hidden" name="sessionId" value={s.id} />
+                          <button className="rq-btn rq-btn--sm" type="submit">{s.mine.participant ? "Drop out" : "Sign up"}</button>
+                        </form>
+                        {(s.hosts < s.minHosts || s.mine.host) && atRisk?.id !== s.id && (
+                          <form action={toggleSignup}>
+                            <input type="hidden" name="sessionId" value={s.id} />
+                            <input type="hidden" name="role" value="host" />
+                            <button className="rq-btn rq-btn--sm rq-btn--quiet" type="submit">{s.mine.host ? "Stop hosting" : "Host"}</button>
+                          </form>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+          </SubTabs>
         ) : (
           <>
             {noIceTeam && (
@@ -234,59 +291,6 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             </section>
             )}
           </>
-        )}
-
-        {view === "my" && (answers.length > 0 || rsvpError) && (
-          <section className="section" aria-labelledby="coming" id="coming">
-            <div className="section__head">
-              <h2 id="coming" className="section__title">Are you coming?</h2>
-              <span className="small muted">Practices and games in the next week. Your coach sees your answers.</span>
-            </div>
-            {rsvpError && <p className="formerror" role="alert">{rsvpError}</p>}
-            <Answers sessions={answers} back={`/schedule?view=my&week=${monday}`}
-              label={(s) => `${relativeDay(s.day, today)} · ${clock(s.startMin)} · ${shortTitle(s.title)} · ${s.space}`} />
-          </section>
-        )}
-
-        {openIce.length > 0 && (
-          <section className="section" aria-labelledby="open">
-            <div className="section__head"><h2 id="open" className="section__title">Open ice you can join</h2></div>
-            <div className="openice">
-              {openIce.map((s) => {
-                const pct = Math.min(100, Math.round((s.signups / Math.max(1, s.minSignups)) * 100));
-                const short = Math.max(0, s.minSignups - s.signups);
-                return (
-                  <div key={s.id} className="rq-card openice__card">
-                    <span className="rq-ring-wrap" role="img" aria-label={signupText(s)}>
-                      <span className="rq-ring" style={{ ["--value" as string]: pct }} />
-                      <span className="rq-ring__count">{s.signups < s.minSignups ? `${s.signups}/${s.minSignups}` : s.signups}</span>
-                    </span>
-                    <div className="grow">
-                      <strong>{shortTitle(s.title)}</strong>
-                      <div className="small muted">{relativeDay(s.day, today)} {clock(s.startMin)} · {s.space}</div>
-                      <div className="small" style={{ color: s.hosts < s.minHosts ? "var(--bad-ink)" : "var(--ink-muted)" }}>
-                        {s.hosts < s.minHosts ? "Needs a host" : "Host set"}
-                        {" · "}{short > 0 ? `${short} more to confirm` : s.status === "confirmed" ? "Confirmed" : "Enough skaters"}
-                      </div>
-                    </div>
-                    <div className="openice__actions">
-                      <form action={toggleSignup}>
-                        <input type="hidden" name="sessionId" value={s.id} />
-                        <button className="rq-btn rq-btn--sm" type="submit">{s.mine.participant ? "Drop out" : "Sign up"}</button>
-                      </form>
-                      {(s.hosts < s.minHosts || s.mine.host) && atRisk?.id !== s.id && (
-                        <form action={toggleSignup}>
-                          <input type="hidden" name="sessionId" value={s.id} />
-                          <input type="hidden" name="role" value="host" />
-                          <button className="rq-btn rq-btn--sm rq-btn--quiet" type="submit">{s.mine.host ? "Stop hosting" : "Host"}</button>
-                        </form>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
         )}
 
         <div className="legend" aria-label="Colour key">

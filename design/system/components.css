@@ -133,8 +133,8 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-avatars > .rq-avatar { box-shadow: 0 0 0 2px var(--avatar-ring, var(--surface-card)); }
 .rq-avatars > .rq-avatar + .rq-avatar { margin-left: -8px; }
 
-/* Icon chip: a round tinted tile holding a 20px stroke icon. Tint follows the status it signals. */
-.rq-iconchip { flex: none; width: 40px; height: 40px; border-radius: var(--radius-dot); display: inline-flex; align-items: center; justify-content: center; background: var(--surface-track); color: var(--ink-muted); }
+/* Icon chip: a small square tinted tile holding a 20px stroke icon. Tint follows the status it signals. */
+.rq-iconchip { flex: none; width: 36px; height: 36px; border-radius: var(--radius-control); display: inline-flex; align-items: center; justify-content: center; background: var(--surface-track); color: var(--ink-muted); }
 .rq-iconchip--ok { background: var(--ok-tint); color: var(--ok-ink); }
 .rq-iconchip--info { background: var(--info-tint); color: var(--info-ink); }
 .rq-iconchip--warn { background: var(--warn-tint); color: var(--warn-ink); }
