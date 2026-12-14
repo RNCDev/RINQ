@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CLUB } from "@/lib/club";
 import { unreadTotal } from "@/lib/messages";
 import { TAB_HREF, TAB_LABEL, tabsFor, type Tab } from "@/lib/nav";
 import { logOut } from "./actions";
@@ -20,7 +21,14 @@ export async function AppBar({ who, current, tabs }: { who?: { id: string; first
   return (
     <header className="rq-appbar">
       <div className="rq-appbar__row appbar">
-        <Link href="/home" className="rq-appbar__logo appbar__logo">RINQ</Link>
+        <Link href="/home" className="appbar__brand" aria-label={`${CLUB.name} on RINQ: Home`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/wsc-seal.png" alt="" width={34} height={34} />
+          <span className="appbar__words">
+            <span className="appbar__club">{CLUB.name}</span>
+            <span className="rq-appbar__logo appbar__logo">RINQ</span>
+          </span>
+        </Link>
         <nav className="rq-appbar__nav appbar__wide" aria-label="Main">
           {shown.map((t) => (
             <Link key={t} className="rq-appbar__link" href={TAB_HREF[t]} aria-current={current === t ? "page" : undefined}>{TAB_LABEL[t]}{count(t, "rq-badge rq-badge--info appbar__count")}</Link>

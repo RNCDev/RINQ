@@ -417,3 +417,15 @@ tr.is-past td { opacity: 0.5; }
 .closeconfirm__box p { margin: var(--space-1) 0 0; }
 .closeconfirm__box ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); }
 .closeconfirm__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* The club's seal stays in the app bar after sign-in. Its name shows where there is room: on wide screens,
+   and on phones and tablets, where the tabs sit in the bottom bar. In between, the seal and RINQ. */
+.appbar__brand { display: flex; align-items: center; gap: 10px; color: var(--on-nav); text-decoration: none; }
+.appbar__brand img { display: block; flex: none; border-radius: 50%; }
+.appbar__words { display: flex; flex-direction: column; gap: 3px; }
+.appbar__club { display: none; font: 500 16px/18px var(--font-display); letter-spacing: -0.01em; white-space: nowrap; }
+@media (min-width: 1440px), (max-width: 1100px) {
+  .appbar__club { display: block; }
+  .appbar__words .appbar__logo { font-size: 10px; line-height: 12px; letter-spacing: 0.24em; color: var(--on-nav-muted); }
+}
+@media (max-width: 360px) { .appbar__club { font-size: 14px; } }
