@@ -6,6 +6,7 @@ import { can } from "@/lib/rbac";
 import { requirePerson } from "@/lib/session";
 import { byCode, deskSessions, memberLookup, money, sessionOrders, type TicketView } from "@/lib/tickets";
 import { AppBar } from "../AppBar";
+import { SubTabs } from "../SubTabs";
 import { Insight, PageHead } from "../ui";
 import { checkInAction, memberAction, voidAction, walkInAction } from "./actions";
 
@@ -80,32 +81,24 @@ export default async function Desk({ searchParams }: { searchParams: Promise<Rec
               </div>
             )}
 
-            <div className="split">
-              <section className="section" aria-labelledby="code">
-                <div className="section__head"><h2 id="code" className="section__title">Ticket code</h2></div>
-                <form action={checkInAction} className="rq-card rq-stack">
+            <SubTabs label="Front desk" tabs={[
+              { id: "checkin", label: "Check in" },
+              { id: "walkin", label: "Walk-in" },
+              { id: "tickets", label: "Tickets", count: chosen.sold },
+            ]}>
+              <div className="split">
+                <div className="rq-stack">
+                  <h2 className="section__title">Ticket code</h2>
+                  <form action={checkInAction} className="rq-card rq-stack">
                   <input type="hidden" name="session" value={chosen.id} />
                   <label className="rq-field"><span className="rq-field__label">Scan or type the code, then press Enter</span>
                     <input className="rq-input deskcode" name="code" autoFocus autoComplete="off" spellCheck={false} maxLength={20} placeholder="ABCDE 12345" /></label>
                   <button className="rq-btn rq-btn--primary" type="submit">Check in</button>
                 </form>
-
-                <div className="section__head"><h2 className="section__title">Walk-in</h2></div>
-                <form action={walkInAction} className="rq-card rq-stack">
-                  <input type="hidden" name="session" value={chosen.id} />
-                  <div className="fields">
-                    <label className="rq-field"><span className="rq-field__label">Skaters</span><input className="rq-input" type="number" name="adults" min={0} max={20} defaultValue={1} /></label>
-                    <label className="rq-field"><span className="rq-field__label">Under 4 (free)</span><input className="rq-input" type="number" name="under4" min={0} max={20} defaultValue={0} /></label>
-                    <label className="rq-field"><span className="rq-field__label">Rentals</span><input className="rq-input" type="number" name="rentals" min={0} max={20} defaultValue={0} /></label>
-                    <label className="rq-field"><span className="rq-field__label">Name (optional)</span><input className="rq-input" name="name" maxLength={80} /></label>
-                  </div>
-                  <button className="rq-btn" type="submit">Sell and check in</button>
-                </form>
-              </section>
-
-              <section className="section" aria-labelledby="member">
-                <div className="section__head"><h2 id="member" className="section__title">Find a member</h2></div>
-                <form method="get" className="rq-card rq-stack">
+                </div>
+                <div className="rq-stack">
+                  <h2 className="section__title">Find a member</h2>
+                  <form method="get" className="rq-card rq-stack">
                   <input type="hidden" name="s" value={chosen.id} />
                   <label className="rq-field"><span className="rq-field__label">Name</span><input className="rq-input" name="q" defaultValue={search} minLength={2} maxLength={60} /></label>
                   <button className="rq-btn" type="submit">Search</button>
@@ -127,12 +120,23 @@ export default async function Desk({ searchParams }: { searchParams: Promise<Rec
                     </div>
                   ))}
                 </div>}
-              </section>
-            </div>
-
-            <section className="section" aria-labelledby="orders">
-              <div className="section__head"><h2 id="orders" className="section__title">Tickets for this session</h2><span className="small muted">{`${chosen.checkedIn} of ${chosen.sold} checked in`}</span></div>
-              {!orders?.length ? <div className="rq-card"><span className="empty">No tickets sold yet.</span></div> : (
+                </div>
+              </div>
+              <div className="fp-tabcard">
+                <form action={walkInAction} className="rq-card rq-stack">
+                  <input type="hidden" name="session" value={chosen.id} />
+                  <div className="fields">
+                    <label className="rq-field"><span className="rq-field__label">Skaters</span><input className="rq-input" type="number" name="adults" min={0} max={20} defaultValue={1} /></label>
+                    <label className="rq-field"><span className="rq-field__label">Under 4 (free)</span><input className="rq-input" type="number" name="under4" min={0} max={20} defaultValue={0} /></label>
+                    <label className="rq-field"><span className="rq-field__label">Rentals</span><input className="rq-input" type="number" name="rentals" min={0} max={20} defaultValue={0} /></label>
+                    <label className="rq-field"><span className="rq-field__label">Name (optional)</span><input className="rq-input" name="name" maxLength={80} /></label>
+                  </div>
+                  <button className="rq-btn" type="submit">Sell and check in</button>
+                </form>
+              </div>
+              <div>
+                <div className="tabhead"><span className="small muted">{`${chosen.checkedIn} of ${chosen.sold} checked in · ${chosen.left} places left`}</span></div>
+                {!orders?.length ? <div className="rq-card"><span className="empty">No tickets sold yet.</span></div> : (
                 <div className="rq-table-wrap">
                   <table className="rq-table">
                     <thead><tr><th>Code</th><th>Name</th><th>Where</th><th className="rq-num">People</th><th className="rq-num">Total</th><th>State</th><th /></tr></thead>
@@ -156,7 +160,8 @@ export default async function Desk({ searchParams }: { searchParams: Promise<Rec
                   </table>
                 </div>
               )}
-            </section>
+              </div>
+            </SubTabs>
           </>
         )}
       </main>

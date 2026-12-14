@@ -8,10 +8,10 @@ const num = (f: FormData, k: string) => {
   const s = str(f, k).trim();
   return s === "" ? 0 : /^\d{1,3}$/.test(s) ? Number(s) : -1;
 };
-const back = (session: string, r: string, t?: string) => {
+const back = (session: string, r: string, t?: string, tab?: string) => {
   const p = new URLSearchParams({ s: session, r });
   if (t) p.set("t", t);
-  redirect(`/desk?${p}`, RedirectType.replace);
+  redirect(`/desk?${p}${tab ? `#tab-${tab}` : ""}`, RedirectType.replace);
 };
 
 export async function checkInAction(f: FormData) {
@@ -25,7 +25,7 @@ export async function walkInAction(f: FormData) {
   const me = await requirePerson();
   const s = str(f, "session");
   const r = await doorSale(me.id, s, { adults: num(f, "adults"), under4: num(f, "under4"), rentals: num(f, "rentals"), members: [] }, str(f, "name"));
-  back(s, r.code === "ok" ? "sold" : r.code, r.ticket);
+  back(s, r.code === "ok" ? "sold" : r.code, r.ticket, "walkin");
 }
 
 export async function memberAction(f: FormData) {
@@ -39,5 +39,5 @@ export async function voidAction(f: FormData) {
   const me = await requirePerson();
   const s = str(f, "session");
   const r = await voidOrder(me.id, str(f, "code"));
-  back(s, r === "ok" ? "voided" : "cantvoid", str(f, "code"));
+  back(s, r === "ok" ? "voided" : "cantvoid", str(f, "code"), "tickets");
 }

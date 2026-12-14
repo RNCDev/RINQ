@@ -4,6 +4,7 @@ import { catalog, eligiblePeople, type Program } from "@/lib/commerce";
 import { accounts, organizationName } from "@/lib/queries";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
+import { SubTabs } from "../SubTabs";
 import { Insight, PageHead, usd } from "../ui";
 import { register } from "./actions";
 
@@ -49,18 +50,13 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
         {programs.length === 0 ? (
           <div className="rq-card"><span className="empty">Nothing is open for registration right now.</span></div>
         ) : (
-          <>
-            <section className="section" aria-labelledby="lessons">
-              <div className="section__head"><h2 id="lessons" className="section__title">Lessons and programs</h2></div>
-              <div className="grid grid--2">{lessons.map((p) => <ProgramCard key={p.id} p={p} people={people} today={today} />)}</div>
-            </section>
-            {memberships.length > 0 && (
-              <section className="section" aria-labelledby="members">
-                <div className="section__head"><h2 id="members" className="section__title">Memberships</h2></div>
-                <div className="grid grid--2">{memberships.map((p) => <ProgramCard key={p.id} p={p} people={people} today={today} />)}</div>
-              </section>
-            )}
-          </>
+          <SubTabs label="Register" tabs={[
+            { id: "lessons", label: "Lessons and programs", count: lessons.length },
+            ...(memberships.length > 0 ? [{ id: "members", label: "Memberships", count: memberships.length }] : []),
+          ]}>
+            <div className="grid grid--2">{lessons.map((p) => <ProgramCard key={p.id} p={p} people={people} today={today} />)}</div>
+            {memberships.length > 0 && <div className="grid grid--2">{memberships.map((p) => <ProgramCard key={p.id} p={p} people={people} today={today} />)}</div>}
+          </SubTabs>
         )}
       </main>
     </>
