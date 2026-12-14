@@ -403,7 +403,7 @@ tr.is-past td { opacity: 0.5; }
 .tabbar__me > span { display: block; padding: 6px var(--space-3); color: var(--ink-muted); font-size: 12px; }
 .tabbar__me form { margin: 0; }
 
-/* Home: a "Try this" strip, the next session as the one big card, then a to-do list. */
+/* Home: the "Try this" link and the to-do list. */
 .trythis { display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-radius: var(--radius-control); background: var(--surface-card); border: 1px solid var(--card-border);
   color: var(--ink); font-size: 14px; text-decoration: none; transition: box-shadow var(--dur-fast) var(--ease-settle), transform var(--dur-fast) var(--ease-settle); }
 .trythis:hover { box-shadow: var(--shadow-raised); transform: translateY(-1px); }

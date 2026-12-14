@@ -54,7 +54,6 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-appbar__link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .rq-appbar__role { font-size: 13px; color: var(--ink-muted); border: 1px solid var(--line); padding: var(--space-2) var(--space-3); background: transparent; font-family: var(--font-sans); }
 .rq-appbar__role strong { color: var(--ink); font-weight: 600; }
-.rq-strip { height: var(--strip-h); background: linear-gradient(90deg, var(--aurora), var(--ice) 50%, var(--violet)); }
 
 /* Field */
 .rq-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 240px; }
