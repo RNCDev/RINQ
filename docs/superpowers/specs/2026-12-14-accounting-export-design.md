@@ -1,6 +1,6 @@
 # Accounting export to QuickBooks: design
 
-Date: 2026-12-14. Status: draft for approval.
+Date: 2026-12-14. Status: builder-checked, user questions answered; awaiting approval.
 
 ## Intent
 
@@ -79,6 +79,10 @@ The user picked 1.
   transactions.csv and on the page.
 
 ## How each money event posts (accrual journal)
+
+**Decided by the user (2026-12-14):** membership, season-pass and program fees count as
+income on the charge date. They are not deferred over the season. Only tickets are
+deferred, from the sale date to the skate date.
 
 Amounts are in dollars with two decimals. RINQ stores integer cents. Each RINQ event is
 one balanced journal entry. Its Journal No is a stable reference built from the record:
@@ -213,6 +217,88 @@ Rules:
 - The CSV date format QBO accepts.
 - The page layout, following the Club › Tickets page.
 
+## Decided by the user after the builder check (2026-12-14)
+
+- **Demo rows go into journal.csv, labelled.** Every demo entry's Journal No starts with
+  `DEMO-`, for example `DEMO-C-1a2b3c4d`. When the range has any demo rows, the file
+  downloads as `journal-DEMO.csv`. The page warns, before the links, not to import it
+  into the club's real QuickBooks company file. transactions.csv keeps its Demo column.
+- **A ticket void means a refund.** The money goes back the way it came in: Stripe
+  clearing for online orders, Front desk cash for door sales. This is the "Ticket
+  voided" posting above, unchanged.
+- **All snack bar and pro shop sales are club income.** Vendor-fulfilled offerings post
+  like any other, with no "Due to vendors" account.
+
+## Calls made after the builder check (Claude's, for the user to check)
+
+- **Time zone.** Use the organization's `timezone` column, as lib/tickets.ts does. Don't
+  hard-code America/New_York.
+- **Default range.** The demo seed dates rows relative to today (charges 3–40 days ago,
+  tickets within ±14 days), not fixed to Nov–Dec 2026. "Last month" would show almost
+  nothing, so the default range is the last 30 days through today.
+- **Categories.** Every charge RINQ makes has channel `demo`, so the channel rule never
+  fires. A description prefix of "Snack bar" or "Pro shop" wins over the offering kind.
+  After that comes the offering kind, then "Other charges".
+- **Permission rollout.** `accounts.export` goes to existing Club admin roles through a
+  migration insert, as 0005 did for `tickets.manage`. `ensureDefaultRoles` alone won't do
+  it.
+- **Export log.** It gets its own table (who, range, when), so overlap checks don't
+  depend on the change log. Each export also writes a change-log event. Reset clears
+  both.
+- **Status changes after export.** No code path voids a charge or refunds a payment
+  today. Accept the gap: no new `voided_at`/`refunded_at` columns. The page notes that
+  RINQ won't post reversals for records changed after they were exported.
+- **Account credit.** No code creates account credit or writes `account_credit` payments.
+  The posting row stays in the journal for completeness. Those payments are left out of
+  the cash view, because no cash moves. A payment beyond what's owed posts its excess to
+  Customer credits rather than past zero on A/R. In the cash view it is "Unapplied".
+- **Cancelled sessions.** Nothing voids orders on a cancelled session. Their advance
+  sales stay in deferred revenue. The page lists them as "deferred, session cancelled"
+  so the bookkeeper can deal with them.
+- **"Undeposited Funds".** Keep the default name, which is mappable. The mapping table
+  notes that newer QBO companies call it "Payments to deposit".
+
+## Decided by the user after the builder check (2026-12-14)
+
+- **Demo rows go into journal.csv, labelled.** Every demo entry's Journal No starts with
+  `DEMO-`, for example `DEMO-C-1a2b3c4d`. When the range has any demo rows, the file
+  downloads as `journal-DEMO.csv`. The page warns, before the links, not to import it
+  into the club's real QuickBooks company file. transactions.csv keeps its Demo column.
+- **A ticket void means a refund.** The money goes back the way it came in: Stripe
+  clearing for online orders, Front desk cash for door sales. This is the "Ticket
+  voided" posting above, unchanged.
+- **All snack bar and pro shop sales are club income.** Vendor-fulfilled offerings post
+  like any other, with no "Due to vendors" account.
+
+## Calls made after the builder check (Claude's, for the user to check)
+
+- **Time zone.** Use the organization's `timezone` column, as lib/tickets.ts does. Don't
+  hard-code America/New_York.
+- **Default range.** The demo seed dates rows relative to today (charges 3–40 days ago,
+  tickets within ±14 days), not fixed to Nov–Dec 2026. "Last month" would show almost
+  nothing, so the default range is the last 30 days through today.
+- **Categories.** Every charge RINQ makes has channel `demo`, so the channel rule never
+  fires. A description prefix of "Snack bar" or "Pro shop" wins over the offering kind.
+  After that comes the offering kind, then "Other charges".
+- **Permission rollout.** `accounts.export` goes to existing Club admin roles through a
+  migration insert, as 0005 did for `tickets.manage`. `ensureDefaultRoles` alone won't do
+  it.
+- **Export log.** It gets its own table (who, range, when), so overlap checks don't
+  depend on the change log. Each export also writes a change-log event. Reset clears
+  both.
+- **Status changes after export.** No code path voids a charge or refunds a payment
+  today. Accept the gap: no new `voided_at`/`refunded_at` columns. The page notes that
+  RINQ won't post reversals for records changed after they were exported.
+- **Account credit.** No code creates account credit or writes `account_credit` payments.
+  The posting row stays in the journal for completeness. Those payments are left out of
+  the cash view, because no cash moves. A payment beyond what's owed posts its excess to
+  Customer credits rather than past zero on A/R. In the cash view it is "Unapplied".
+- **Cancelled sessions.** Nothing voids orders on a cancelled session. Their advance
+  sales stay in deferred revenue. The page lists them as "deferred, session cancelled"
+  so the bookkeeper can deal with them.
+- **"Undeposited Funds".** Keep the default name, which is mappable. The mapping table
+  notes that newer QBO companies call it "Payments to deposit".
+
 ## Resume notes (for the next session)
 
 Where this stands on 2026-12-14:
@@ -243,3 +329,6 @@ Things recon found:
   description prefix.
 - No charge is linked to an invoice. Payments are three card payments for memberships.
 - Ticket orders carry no payment method: online means card and door means cash.
+
+## Recon notes
+
