@@ -158,12 +158,110 @@ async function rulesChecks() {
   }
 }
 
+/** Someone holding accounts.export club-wide, and a persona who doesn't. */
+async function people() {
+  const { can } = await import("../lib/rbac");
+  const { listPersonas } = await import("../lib/personas");
+  const [{ admin }] = await sql<{ admin: string }[]>`select ra.person_id admin from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+    where rt.key = 'club_admin' and ra.scope_group_id is null and (ra.ends_on is null or ra.ends_on >= current_date) limit 1`;
+  let other: string | null = null;
+  for (const p of (await listPersonas()).personas) if (p.personId && !(await can(p.personId, "accounts.export"))) { other = p.personId; break; }
+  return { admin, other: other! };
+}
+
+/** Loading from the database, the files, the mapping and the export log. Throwaway rows in June 2025, cleaned up. */
+async function dataChecks() {
+  const D = await import("../lib/accounting-data");
+  const { admin, other } = await people();
+  ok("there's an admin and a persona without the permission", Boolean(admin && other));
+  const [{ org }] = await sql<{ org: string }[]>`select organization_id org from person where id = ${admin}`;
+  const NAME = "Accounting Check house account";
+  const JUNE = { from: "2025-06-01", to: "2025-06-30" };
+  const cleanup = async () => {
+    await sql`delete from charge where billing_account_id in (select id from billing_account where name = ${NAME})`;
+    await sql`delete from payment where billing_account_id in (select id from billing_account where name = ${NAME})`;
+    const hh = await sql<{ id: string }[]>`select household_id id from billing_account where name = ${NAME}`;
+    await sql`delete from billing_account where name = ${NAME}`;
+    if (hh.length) await sql`delete from household where id = any(${hh.map((h) => h.id)}::uuid[])`;
+    await sql`delete from accounting_export where from_day <= '2025-12-31'`;
+    await sql`delete from accounting_mapping where key = 'snack_bar'`;
+    await sql`delete from audit_event where action like 'accounting.%' and at > now() - interval '1 hour'`;
+  };
+  await cleanup();
+  try {
+    const [hh] = await sql<{ id: string }[]>`insert into household (organization_id, name) values (${org}, 'Accounting Check household') returning id`;
+    const [acct] = await sql<{ id: string }[]>`insert into billing_account (organization_id, household_id, name) values (${org}, ${hh.id}, ${NAME}) returning id`;
+    await sql`insert into charge (organization_id, billing_account_id, description, unit_amount_cents, amount_cents, occurred_at) values
+      (${org}, ${acct.id}, 'Snack bar: hot chocolate', 600, 600, '2025-06-10T16:00:00Z'),
+      (${org}, ${acct.id}, 'Lost key', 1000, 1000, '2025-07-01T03:30:00Z')`;
+    await sql`insert into payment (organization_id, billing_account_id, amount_cents, method, status, received_at) values (${org}, ${acct.id}, 600, 'cash', 'succeeded', '2025-06-20T16:00:00Z')`;
+
+    const r = await D.loadRecords(org, "2025-06-30");
+    const mine = r.charges.filter((c) => c.customer === NAME);
+    ok("tz-sql: 11:30 pm New York on Jun 30 is Jun 30", mine.some((c) => c.description === "Lost key" && c.day === "2025-06-30"), JSON.stringify(mine.map((c) => c.day)));
+    ok("loaded charges are not demo", mine.every((c) => !c.demo) && mine.length === 2);
+
+    ok("parseRange: junk → last 30 days", JSON.stringify(D.parseRange("__proto__", "2026-13-40", "2026-12-14")) === JSON.stringify({ from: "2026-11-15", to: "2026-12-14" }));
+    ok("parseRange: reversed → default", D.parseRange("2026-12-10", "2026-12-01", "2026-12-14").from === "2026-11-15");
+    ok("parseRange: over a year → default", D.parseRange("2025-01-01", "2026-12-01", "2026-12-14").from === "2026-11-15");
+    ok("parseRange: arrays → default", D.parseRange(["2026-12-01"], "2026-12-05", "2026-12-14").from === "2026-11-15");
+    ok("parseRange: a good range stays", JSON.stringify(D.parseRange("2026-11-01", "2026-11-30", "2026-12-14")) === JSON.stringify({ from: "2026-11-01", to: "2026-11-30" }));
+    ok("rangeLabel", D.rangeLabel({ from: "2026-11-01", to: "2026-11-30" }) === "Nov 1–30, 2026" && D.rangeLabel({ from: "2026-11-15", to: "2026-12-14" }) === "Nov 15 – Dec 14, 2026"
+      && D.rangeLabel({ from: "2026-12-15", to: "2027-01-13" }) === "Dec 15, 2026 – Jan 13, 2027", D.rangeLabel({ from: "2026-11-15", to: "2026-12-14" }));
+
+    ok("csv quoting, formulas and numbers", D.csv([["a,b", 'he said "hi"', "=SUM(1)", "-x", "+1", "@me", -12.5, "plain"]]) === `"a,b","he said ""hi""",'=SUM(1),'-x,'+1,'@me,-12.50,plain\r\n`,
+      JSON.stringify(D.csv([["a,b", 'he said "hi"', "=SUM(1)", "-x", "+1", "@me", -12.5, "plain"]])));
+    ok("csv quotes newlines", D.csv([["a\nb"]]) === `"a\nb"\r\n`);
+
+    const view = await D.accountingView(admin, JUNE);
+    ok("view for the admin", view !== null && view.journal.some((l) => l.account === "Snack bar sales") && view.totals.unbalanced.length === 0);
+    const files = D.files(view!);
+    const jl = files.journal.split("\r\n");
+    ok("journal headers", jl[0] === "Journal No,Journal Date,Account Name,Debits,Credits,Description,Name", jl[0]);
+    ok("journal dates MM/DD/YYYY and dollars", jl.some((l) => /^C-[0-9a-f]{8},06\/10\/2025,Snack bar sales,,6\.00,/.test(l)), jl.slice(1, 4).join(" | "));
+    ok("transactions headers", files.transactions.startsWith("Date,Basis,Type,Ref,Customer,Category,QBO account,Amount,Method,Description,Session date,Demo\r\n"));
+    ok("customers list", files.customers.split("\r\n")[0] === "Name" && files.customers.includes(NAME));
+
+    ok("no permission: view null", (await D.accountingView(other, JUNE)) === null);
+    ok("no permission: download null", (await D.download(other, "journal", JUNE)) === null);
+    ok("no permission: mapping refused", (await D.setMapping(other, "snack_bar", "Concessions")) === "notfound");
+
+    const dl = await D.download(admin, "journal", JUNE);
+    ok("download names the file", dl?.name === "journal.csv" && dl.body.startsWith("Journal No,"), dl?.name);
+    const [{ n: exports }] = await sql<{ n: number }[]>`select count(*)::int n from accounting_export where from_day = '2025-06-01' and file = 'journal'`;
+    const [{ n: audits }] = await sql<{ n: number }[]>`select count(*)::int n from audit_event where action = 'accounting.export' and after->>'range' = 'Jun 1–30, 2025'`;
+    ok("download is logged", exports === 1 && audits === 1, `${exports}/${audits}`);
+    const later = await D.accountingView(admin, { from: "2025-06-15", to: "2025-07-15" });
+    ok("overlap: a later range names the earlier export", later!.overlaps.length === 1 && later!.overlaps[0].from === "2025-06-01" && later!.exports.length >= 1);
+    ok("overlap: a range after it doesn't", (await D.accountingView(admin, { from: "2025-07-01", to: "2025-07-31" }))!.overlaps.length === 0);
+    await D.download(admin, "transactions", { from: "2025-08-01", to: "2025-08-31" });
+    ok("overlap: only journals count", (await D.accountingView(admin, { from: "2025-08-01", to: "2025-08-31" }))!.overlaps.length === 0);
+
+    ok("mapping refuses a colon", (await D.setMapping(admin, "snack_bar", "Sales:Snack bar")) === "invalid");
+    ok("mapping refuses blank", (await D.setMapping(admin, "snack_bar", "  ")) === "invalid");
+    ok("mapping refuses 101 characters", (await D.setMapping(admin, "snack_bar", "x".repeat(101))) === "invalid");
+    ok("mapping refuses control characters", (await D.setMapping(admin, "snack_bar", "Snack\u0007bar")) === "invalid");
+    ok("mapping refuses an unknown key", (await D.setMapping(admin, "__proto__", "Concessions")) === "invalid");
+    ok("mapping saves", (await D.setMapping(admin, "snack_bar", " Concessions ")) === "ok");
+    const mapped = await D.accountingView(admin, JUNE);
+    ok("the journal follows the mapping", mapped!.journal.some((l) => l.account === "Concessions") && mapped!.mapping.find((m) => m.key === "snack_bar")!.changed);
+    const [{ n: mapAudit }] = await sql<{ n: number }[]>`select count(*)::int n from audit_event where action = 'accounting.mapping' and after->>'account' = 'Concessions'`;
+    ok("a mapping change is logged", mapAudit === 1);
+    await D.setMapping(admin, "snack_bar", "Snack bar sales");
+    const [{ n: rows }] = await sql<{ n: number }[]>`select count(*)::int n from accounting_mapping where key = 'snack_bar'`;
+    ok("mapping back to the default removes the row", rows === 0);
+  } finally {
+    await cleanup();
+  }
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("schema")) await schemaChecks();
   if (run("rules")) await rulesChecks();
+  if (run("data")) await dataChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);
