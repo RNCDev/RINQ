@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { catchUpFor } from "@/lib/billing-data";
 import { addDays, clock, colorOf, monthDay, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, timeSpan } from "@/lib/cal";
 import { catalog } from "@/lib/commerce";
 import { myConversations } from "@/lib/messages";
@@ -26,6 +27,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const me = await requirePerson();
   const { welcome } = await searchParams;
   const { today } = nowLocal();
+  await catchUpFor(me.id);
   const [org, roles, teams, family, accts, managed, upcoming, week, household, iced, clubView, admin] = await Promise.all([
     organizationName(me.organizationId), myRoles(me.id), myTeams(me.id), kids(me.id), accounts(me.id), managedTeams(me.id),
     mySessions(me.id, me.organizationId, today, 8), mySessions(me.id, me.organizationId, mondayOf(today), 7), householdPeople(me.id),

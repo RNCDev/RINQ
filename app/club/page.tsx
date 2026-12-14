@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { colorOf } from "@/lib/cal";
+import { catchUpFor } from "@/lib/billing-data";
 import { can } from "@/lib/rbac";
 import { accountsOwing, clubStats, divisions, minorsWithoutGuardian, organizationName, searchPeople } from "@/lib/queries";
 import { requirePerson } from "@/lib/session";
@@ -16,6 +17,7 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
     can(me.id, "people.search"), can(me.id, "accounts.view"), can(me.id, "roles.manage"), can(me.id, "audit.view"),
     can(me.id, "forms.manage"), can(me.id, "medical.view"), can(me.id, "tickets.manage"), can(me.id, "accounts.export"),
   ]);
+  await catchUpFor(me.id);
   const q = search ? ((await searchParams).q ?? "").slice(0, 60) : "";
   const org = me.organizationId;
   const [name, stats, divs, noGuardian, owing, hits] = await Promise.all([
@@ -31,6 +33,7 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
           {manageRoles && <Link className="rq-btn" href="/club/roles">Roles</Link>}
           {manageForms && <Link className="rq-btn" href="/club/forms">Forms</Link>}
           {manageTickets && <Link className="rq-btn" href="/club/tickets">Tickets</Link>}
+          {seeAccounts && <Link className="rq-btn" href="/club/billing">Billing</Link>}
           {exportAccounts && <Link className="rq-btn" href="/club/accounting">Accounting</Link>}
           {seeLog && <Link className="rq-btn" href="/club/changes">Change log</Link>}
           <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
@@ -43,7 +46,7 @@ export default async function ClubPage({ searchParams }: { searchParams: Promise
           )}
           {owing && (
             <Insight tone="info" icon="users" eyebrow="House accounts" title={`${owing.n} ${owing.n === 1 ? "account owes" : "accounts owe"} ${usd(owing.cents)}`}
-              text="Balances on house accounts right now. Demo history only." />
+              text="Balances on house accounts right now. Demo history only." action={<Link className="small" href="/club/billing">See who owes what →</Link>} />
           )}
         </div>
 

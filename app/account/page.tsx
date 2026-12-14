@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { accountBilling, catchUpFor } from "@/lib/billing-data";
+import { monthDay } from "@/lib/cal";
 import { accountDetail } from "@/lib/commerce";
 import { myForms } from "@/lib/forms";
 import { STATUS } from "./forms/labels";
@@ -12,12 +14,16 @@ export const dynamic = "force-dynamic";
 
 const standingBadge: Record<string, string> = { good: "rq-badge--ok", reminded: "rq-badge--warn", charging_blocked: "rq-badge--bad", closed: "" };
 const standingText: Record<string, string> = { good: "Good standing", reminded: "Reminder sent", charging_blocked: "Charging paused", closed: "Closed" };
+const INVOICE: Record<string, { text: string; badge: string }> = {
+  issued: { text: "Open", badge: "" }, partially_paid: { text: "Part paid", badge: "rq-badge--warn" }, paid: { text: "Paid", badge: "rq-badge--ok" },
+};
 const when = (d: Date) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ paid?: string }> }) {
   const me = await requirePerson();
   const { paid } = await searchParams;
-  const [org, { account, lines, members }, forms] = await Promise.all([organizationName(me.organizationId), accountDetail(me.id), myForms(me.id)]);
+  await catchUpFor(me.id);
+  const [org, { account, lines, members }, forms, billing] = await Promise.all([organizationName(me.organizationId), accountDetail(me.id), myForms(me.id), accountBilling(me.id)]);
   const paidCents = Number(paid) || 0;
 
   return (
@@ -57,6 +63,26 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                   </table>
                 </div>
               )}
+              <div className="section__head"><h2 id="invoices" className="section__title">Invoices</h2></div>
+              {!billing || billing.invoices.length === 0 ? (
+                <div className="rq-card"><span className="empty">No invoices yet. Charges are billed on the 1st of the month after they happen, due by the 15th.</span></div>
+              ) : (
+                <div className="rq-table-wrap">
+                  <table className="rq-table" aria-labelledby="invoices">
+                    <thead><tr><th>Invoice</th><th>For</th><th>Due</th><th className="rq-num">Total</th><th className="rq-num">Left to pay</th><th>Status</th></tr></thead>
+                    <tbody>{billing.invoices.map((i) => (
+                      <tr key={i.number}>
+                        <td><Link href={`/account/invoices/${i.number}`}>{i.number}</Link>{i.demo && <> <span className="rq-badge">Demo</span></>}</td>
+                        <td>{monthDay(i.periodStart)}–{monthDay(i.periodEnd)}</td>
+                        <td className="rq-reading">{monthDay(i.dueOn)}</td>
+                        <td className="rq-num rq-reading">{usd(i.totalCents)}</td>
+                        <td className="rq-num rq-reading">{usd(Math.max(0, i.totalCents - i.paidCents))}</td>
+                        <td><span className={`rq-badge ${INVOICE[i.status]?.badge ?? ""}`}>{INVOICE[i.status]?.text ?? i.status}</span></td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              )}
             </section>
 
             <aside className="section" style={{ gap: "var(--space-4)" }} aria-label="Balance and household">
@@ -66,6 +92,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                   <span className="stat grow rq-reading">{usd(account.balanceCents)}</span>
                   <span className={`rq-badge ${standingBadge[account.standing] ?? ""}`}>{standingText[account.standing] ?? account.standing}</span>
                 </div>
+                {billing?.reason && <div className="small">{billing.reason}</div>}
+                {billing?.lastReminder && <div className="small muted">{`Last reminder ${monthDay(billing.lastReminder)}`}</div>}
                 <div className="small muted">{account.name}</div>
                 {account.balanceCents > 0 ? (
                   <>
