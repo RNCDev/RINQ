@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { addDays, mondayOf, nowLocal, relativeDay, timeSpan } from "@/lib/cal";
+import { addDays, clock, mondayOf, nowLocal, relativeDay, timeSpan } from "@/lib/cal";
 import { managedTeams, organizationName, roster } from "@/lib/queries";
 import { conversationForGroup } from "@/lib/messages";
 import { rosterForms } from "@/lib/forms";
+import { seasonRecord, teamUpcoming } from "@/lib/rsvp";
+import { ANSWER_TEXT } from "../schedule/Answers";
+import { nudgeAction } from "./actions";
+import { Insight } from "../ui";
 import { STATUS } from "../account/forms/labels";
 import { teamWeek } from "@/lib/schedule";
 import { requirePerson } from "@/lib/session";
@@ -12,7 +16,15 @@ import { PageHead } from "../ui";
 
 export const dynamic = "force-dynamic";
 
-export default async function TeamsPage({ searchParams }: { searchParams: Promise<{ team?: string }> }) {
+const NUDGED: Record<string, [string, "ok" | "info" | "warn"]> = {
+  ok: ["Posted in the team chat: the players who haven't answered are named.", "ok"],
+  none: ["Everyone has answered that session already.", "info"],
+  closed: ["That session has started, so there's no one to nudge.", "info"],
+  notfound: ["That isn't one of your team's sessions.", "warn"],
+  invalid: ["That didn't post. Try again.", "warn"],
+};
+
+export default async function TeamsPage({ searchParams }: { searchParams: Promise<{ team?: string; nudged?: string | string[]; taken?: string }> }) {
   const me = await requirePerson();
   const q = await searchParams;
   const [org, teams] = await Promise.all([organizationName(me.organizationId), managedTeams(me.id)]);
@@ -21,9 +33,12 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
   const chat = team ? await conversationForGroup(me.id, team.teamId) : null;
   const { today } = nowLocal();
   const monday = mondayOf(today);
-  const [players, thisWeek, nextWeek, forms] = await Promise.all([
+  const [players, thisWeek, nextWeek, forms, coming, record] = await Promise.all([
     roster(team.teamId), teamWeek(me.organizationId, monday, team.teamId), teamWeek(me.organizationId, addDays(monday, 7), team.teamId), rosterForms(me.id, team.teamId),
+    teamUpcoming(me.id, team.teamId, 3), seasonRecord(team.teamId),
   ]);
+  const nudged = typeof q.nudged === "string" && Object.hasOwn(NUDGED, q.nudged) ? NUDGED[q.nudged] : null;
+  const recordDemo = [...record.values()].some((r) => r.demo);
   const owe = [...forms.values()].filter((f) => f.status !== "done").length;
   const upcoming = [...thisWeek, ...nextWeek].filter((s) => !s.past && s.status !== "cancelled").slice(0, 5);
   const noGuardian = players.filter((p) => p.minor && !p.guardians).length;
@@ -43,6 +58,48 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
           )}
         </PageHead>
 
+        {(nudged || q.taken === "1") && (
+          <div className="insights">
+            {nudged && <Insight tone={nudged[1]} icon="users" eyebrow="Nudge" title={nudged[0]} />}
+            {q.taken === "1" && <Insight tone="ok" icon="spark" eyebrow="Attendance" title="Attendance saved" text="It's in the change log, and the roster's Attended column is updated." />}
+          </div>
+        )}
+        {coming && coming.length > 0 && (
+          <section className="section" aria-labelledby="coming" id="coming">
+            <div className="section__head"><h2 id="coming" className="section__title">Who&apos;s coming</h2></div>
+            <div className="rsvp">
+              {coming.map((c) => (
+                <div key={c.id} className="rq-card rsvp__session">
+                  <span className="rq-label">{`${relativeDay(c.day, today)} · ${clock(c.startMin)}`}</span>
+                  <strong>{c.title}</strong>
+                  <span className="small">{`${c.counts.going} going · ${c.counts.maybe} maybe · ${c.counts.not_going} can't · ${c.counts.none} no reply`}</span>
+                  {c.demo && <span className="small muted">Includes demo answers.</span>}
+                  <details>
+                    <summary className="small">Players</summary>
+                    {c.people.map((p) => (
+                      <div key={p.id} className="rq-kv small">
+                        <span>{p.name}</span>
+                        <span>{p.answer ? ANSWER_TEXT[p.answer] : <span className="muted">No reply</span>}{p.note ? ` · “${p.note}”` : ""}{p.demo ? " · demo" : ""}</span>
+                      </div>
+                    ))}
+                  </details>
+                  <div className="row">
+                    {!c.past && c.counts.none > 0 && (
+                      <form action={nudgeAction}>
+                        <input type="hidden" name="sessionId" value={c.id} />
+                        <input type="hidden" name="team" value={team.teamId} />
+                        <button className="rq-btn rq-btn--sm" type="submit">Nudge the no-replies</button>
+                      </form>
+                    )}
+                    {c.open && <Link className="rq-btn rq-btn--sm rq-btn--primary" href={`/teams/attendance/${c.id}?team=${team.teamId}`}>{c.taken ? "Attendance taken ✓" : "Take attendance"}</Link>}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {recordDemo && <span className="small muted">The Attended column includes demo attendance.</span>}
+          </section>
+        )}
+
         <div className="split">
           <section className="section" aria-labelledby="roster">
             <div className="section__head">
@@ -53,7 +110,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
             {players.length === 0 ? <div className="rq-card"><span className="empty">Nobody on this roster yet.</span></div> : (
               <div className="rq-table-wrap">
                 <table className="rq-table">
-                  <thead><tr><th>#</th><th>Name</th><th>Pos</th><th>Guardian</th><th>Forms</th></tr></thead>
+                  <thead><tr><th>#</th><th>Name</th><th>Pos</th><th>Guardian</th><th>Forms</th><th>Attended</th></tr></thead>
                   <tbody>{players.map((p) => (
                     <tr key={p.id}>
                       <td className="rq-reading">{p.jersey ?? "—"}</td>
@@ -70,6 +127,11 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
                             {f.medical === "private" && <span className="small muted">On file · ask the office</span>}
                           </span>
                         );
+                      })()}</td>
+                      <td className="small">{(() => {
+                        const r = record.get(p.id);
+                        if (!r || r.present + r.absent + r.excused === 0) return <span className="muted">—</span>;
+                        return `${r.present} of ${r.present + r.absent}${r.excused ? ` · ${r.excused} excused` : ""}`;
                       })()}</td>
                     </tr>
                   ))}</tbody>

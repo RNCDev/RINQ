@@ -187,12 +187,19 @@ async function rulesChecks() {
   }
 }
 
+async function describeChecks() {
+  const { describe } = await import("../lib/roles-admin");
+  ok("attendance reads as a sentence", describe({ action: "attendance.take", before: null, after: { title: "18U AA practice", day: "Sat, Dec 13", present: 15, absent: 2, excused: 1 } })
+    === "took attendance for “18U AA practice” on Sat, Dec 13 (15 present, 2 absent, 1 excused)");
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("schema")) await schemaChecks();
   if (run("rules")) await rulesChecks();
+  if (run("describe")) await describeChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);
