@@ -48,7 +48,6 @@ export async function AppBar({ who, current, tabs }: { who?: { id: string; first
           </div>
         )}
       </div>
-      <div className="rq-strip" />
       {who && shown.length > 0 && (
         <nav className="tabbar" aria-label="Main">
           {onBar.map((t) => (
