@@ -411,3 +411,19 @@ export async function setOverride(viewerId: string, sessionId: string, values: P
   }
   return "ok";
 }
+
+export type OverrideRow = { id: string; title: string; day: string; startMin: number } & Record<keyof Values, number | null>;
+
+/** A series' next sessions with their overrides (null = the series value). Null unless the viewer sets prices. */
+export async function seriesSessions(viewerId: string, key: string, n = 8): Promise<OverrideRow[] | null> {
+  if (!isId(viewerId) || !(await can(viewerId, "tickets.manage"))) return null;
+  if (typeof key !== "string" || !Object.hasOwn(SERIES_DEFAULTS, key)) return [];
+  return sql<OverrideRow[]>`
+    select s.id, s.title, to_char(s.starts_at at time zone o.timezone, 'YYYY-MM-DD') as day,
+      (extract(hour from s.starts_at at time zone o.timezone) * 60 + extract(minute from s.starts_at at time zone o.timezone))::int as "startMin",
+      ov.admission_cents as "admissionCents", ov.rental_cents as "rentalCents", ov.member_discount_pct as "memberDiscountPct", ov.capacity
+    from scheduled_session s join allocation a on a.id = s.allocation_id join ticket_series ts on ts.id = a.ticket_series_id
+    join organization o on o.id = s.organization_id join person p on p.organization_id = s.organization_id and p.id = ${viewerId}
+    left join ticket_override ov on ov.session_id = s.id
+    where ts.key = ${key} and s.status <> 'cancelled' and s.ends_at > now() order by s.starts_at limit ${Math.min(Math.max(1, n), 20)}`;
+}
