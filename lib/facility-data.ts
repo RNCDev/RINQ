@@ -75,8 +75,12 @@ const PLANS = [
   { equipment: "Compressor 1", title: "Annual refrigeration service", everyHours: null, everyDays: 365, lastDaysAgo: 270 },
 ];
 
-/** Creates the building's rooms, equipment and maintenance plans where missing. Never moves a room that has a position. */
-export async function ensureFacility(org: string): Promise<void> {
+/**
+ * Creates the building's rooms, equipment and maintenance plans where missing. Never moves a room that has a position,
+ * unless `restore` (the demo reset): then every drawn room goes back to its place and name. Rooms carry their
+ * original name as attributes.key, so one renamed in Edit layout is still found.
+ */
+export async function ensureFacility(org: string, opts: { restore?: boolean } = {}): Promise<void> {
   if (!isId(org)) return;
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${`facility-setup:${org}`}))`;
@@ -89,11 +93,14 @@ export async function ensureFacility(org: string): Promise<void> {
     await tx`update space set name = 'Locker room 106' where organization_id = ${org} and name = 'Locker room A'
       and not exists (select 1 from space where organization_id = ${org} and name = 'Locker room 106')`;
     for (const r of ROOMS) {
-      const pos = { floor: r.floor, x: r.x, y: r.y, w: r.w, h: r.h, guess: !!r.guess, planned: !!r.planned, ...(r.womens ? { womens: true } : {}) };
-      const [have] = await tx<{ id: string; drawn: boolean }[]>`select id, (attributes ? 'x') as drawn from space
-        where organization_id = ${org} and name = ${r.name} and parent_space_id is null limit 1`;
+      const pos = { key: r.name, floor: r.floor, x: r.x, y: r.y, w: r.w, h: r.h, guess: !!r.guess, planned: !!r.planned, ...(r.womens ? { womens: true } : {}) };
+      const [have] = await tx<{ id: string; drawn: boolean; keyed: boolean }[]>`select id, (coalesce(attributes, '{}'::jsonb) ? 'x') as drawn, (attributes->>'key' is not null) as keyed from space
+        where organization_id = ${org} and parent_space_id is null and (attributes->>'key' = ${r.name} or (name = ${r.name} and attributes->>'key' is null))
+        order by (attributes->>'key' is not null) desc limit 1`;
       if (have) {
-        if (!have.drawn) await tx`update space set attributes = coalesce(attributes, '{}'::jsonb) || ${JSON.stringify(pos)}::jsonb where id = ${have.id}`;
+        if (opts.restore) await tx`update space set name = ${r.name}, attributes = coalesce(attributes, '{}'::jsonb) || ${JSON.stringify(pos)}::jsonb where id = ${have.id}`;
+        else if (!have.drawn) await tx`update space set attributes = coalesce(attributes, '{}'::jsonb) || ${JSON.stringify(pos)}::jsonb where id = ${have.id}`;
+        else if (!have.keyed) await tx`update space set attributes = attributes || ${JSON.stringify({ key: r.name })}::jsonb where id = ${have.id}`;
         continue;
       }
       await tx`insert into space (organization_id, facility_id, space_type_id, name, capacity, attributes)

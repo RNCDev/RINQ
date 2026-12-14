@@ -300,7 +300,7 @@ export async function changeLog(orgId: string, limit = 100, roleId?: string): Pr
       and (${roleId ?? null}::uuid is null or e.entity_id = ${roleId ?? null}::uuid
         or e.entity_id in (select id from role_assignment where role_type_id = ${roleId ?? null}::uuid))
     order by e.at desc limit ${limit}`;
-  return rows.map((e) => ({ id: e.id, at: e.at, actor: e.actor ?? (e.action.startsWith("billing.") ? "RINQ" : "Someone"), text: describe(e) }));
+  return rows.map((e) => ({ id: e.id, at: e.at, actor: e.actor ?? (e.action.startsWith("billing.") || e.action.startsWith("facility.") ? "RINQ" : "Someone"), text: describe(e) }));
 }
 
 /** A person's name, if they're in the organization (for the Assign form's picked person). */

@@ -19,6 +19,7 @@
 import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
 import { catchUp } from "./billing-data";
+import { createClosure, ensureFacility, facilityCatchUp } from "./facility-data";
 import { listPersonas } from "./personas";
 import { ensureDefaultRoles } from "./roles-defaults";
 import { myConversations } from "./messages";
@@ -63,6 +64,20 @@ export async function loadDemo() {
   const ids = personas.map((p) => p.personId).filter((x): x is string => Boolean(x));
 
   await sql.begin(async (tx) => {
+    // The facility starts over. Sessions an earlier closure cancelled run again first (seedTickets sells them again).
+    await tx`update scheduled_session s set cancelled_reason = null, status = (case when s.ends_at < now() then 'completed'
+        when (select a.kind::text from allocation a where a.id = s.allocation_id) = 'shared' then 'tentative' else 'confirmed' end)::session_status
+      from closure c join space sp on sp.id = c.space_id
+      where s.status = 'cancelled' and s.cancelled_reason = c.reason and s.organization_id = c.organization_id
+        and s.space_id in (select id from space where id = c.space_id or parent_space_id = c.space_id or id = sp.parent_space_id)
+        and s.ends_at > c.starts_at and (c.ends_at is null or s.starts_at < c.ends_at)`;
+    await tx`delete from locker_assignment`;
+    await tx`delete from closure`;
+    await tx`delete from work_order_note`;
+    await tx`delete from work_order`;
+    await tx`delete from equipment_reading`;
+    await tx`delete from maintenance_plan`;
+    await tx`delete from equipment`;
     // Remove what an earlier run made, children first.
     const like = `%${DEMO}`;
     // Billing starts over: no notices or invoices, and no history on the personas' house accounts.
@@ -175,6 +190,7 @@ export async function loadDemo() {
   for (const { id } of await sql<{ id: string }[]>`select id from organization`) await catchUp(id);
   await seedForms(ids);
   await seedTickets();
+  await seedFacility(ids);
 
   const [c] = await sql<{ o: number; e: number; ch: number }[]>`
     select (select count(*)::int from offering where details->>'demo' = 'true') o,
@@ -184,6 +200,61 @@ export async function loadDemo() {
 }
 
 type Tx = postgres.TransactionSql<Record<string, never>>;
+
+/**
+ * The building: the drawn plan as it was, two weeks of plant readings twice a day (compressor 2's
+ * oil pressure has just dropped below range), three work orders (#40 done, #41 the Zamboni's
+ * hydraulic leak, #42 a leak the first persona reported) and the rink closed next Saturday 9 to 5
+ * while the Zamboni is repaired, applied like any closure: sessions cancelled, tickets refunded,
+ * families messaged. The Zamboni's 200-hour service comes due in 10 engine hours.
+ */
+async function seedFacility(personIds: string[]) {
+  for (const { id: org, tz } of await sql<{ id: string; tz: string }[]>`select id, timezone tz from organization`) {
+    await ensureFacility(org, { restore: true });
+    const [admin] = await sql<{ id: string }[]>`select ra.person_id id from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+      where rt.key = 'club_admin' and ra.scope_group_id is null and ra.organization_id = ${org} order by ra.created_at limit 1`;
+    const equipment = await sql<{ id: string; name: string; readings: Record<string, { min: number; max: number }> }[]>`
+      select id, name, readings from equipment where organization_id = ${org}`;
+    if (!admin || !equipment.length) continue;
+    const HOURS = 1854, READS = 28;
+    const rows: { e: string; k: string; v: number; ago: number }[] = [];
+    for (const e of equipment) {
+      for (const [key, r] of Object.entries(e.readings)) {
+        for (let i = 0; i < READS; i++) {
+          const ago = (READS - 1 - i) * 12 + 2; // hours ago: 8 am and 8 pm-ish, the latest two hours ago
+          let v = key === "hours" ? HOURS - (READS - 1 - i) * 2 : (r.min + r.max) / 2 + (((i * 7) % 5) - 2) * (r.max - r.min) / 10;
+          if (e.name === "Compressor 2" && key === "oil" && i === READS - 1) v = 24;
+          rows.push({ e: e.id, k: key, v: Math.round(v * 10) / 10, ago });
+        }
+      }
+    }
+    await sql`insert into equipment_reading (organization_id, equipment_id, key, value, taken_at)
+      select ${org}, r.e, r.k, r.v, now() - make_interval(hours => r.ago) from json_to_recordset(${JSON.stringify(rows)}::json) as r(e uuid, k text, v numeric, ago int)`;
+    await sql`update maintenance_plan m set last_done_hours = ${HOURS - 190}, last_done_at = now() - interval '30 days'
+      from equipment e where e.id = m.equipment_id and e.organization_id = ${org} and e.name = 'Zamboni'`;
+
+    const room = async (name: string) => (await sql<{ id: string }[]>`select id from space where organization_id = ${org} and name = ${name} and parent_space_id is null limit 1`)[0]?.id ?? null;
+    const [zamboni, ladies, lobby, rink] = await Promise.all([room("Zamboni room"), room("Women's room"), room("Entrance and lobby"), room("Main rink")]);
+    if (!zamboni || !ladies || !lobby || !rink) continue;
+    const zEq = equipment.find((e) => e.name === "Zamboni")?.id ?? null;
+    await sql`insert into work_order (organization_id, number, space_id, title, description, status, priority, assignee_company, cost_cents, done_at, created_at, updated_at)
+      values (${org}, 40, ${lobby}, 'Replace lobby light', 'The light over the front doors flickers.', 'done', 'normal', null, 8500, now() - interval '7 days', now() - interval '9 days', now() - interval '7 days')`;
+    const [w41] = await sql<{ id: string }[]>`insert into work_order (organization_id, number, space_id, equipment_id, title, description, status, priority, assignee_company, reporter_person_id, created_at, updated_at)
+      values (${org}, 41, ${zamboni}, ${zEq}, 'Zamboni: hydraulic leak', 'Hydraulic fluid under the conditioner after every flood.', 'waiting', 'urgent', 'Ice equipment service', ${admin.id},
+        now() - interval '3 days', now() - interval '2 days') returning id`;
+    await sql`insert into work_order_note (organization_id, work_order_id, author_person_id, body, created_at)
+      values (${org}, ${w41.id}, ${admin.id}, 'The service company has the part on order and can fix it Saturday. The rink is closed while they work.', now() - interval '2 days')`;
+    await sql`insert into work_order (organization_id, number, space_id, title, description, status, priority, reporter_person_id, created_at, updated_at)
+      values (${org}, 42, ${ladies}, 'Women''s room sink leaking', 'The left sink drips under the counter.', 'open', 'normal', ${personIds[0] ?? null}, now() - interval '1 day', now() - interval '1 day')`;
+
+    // Next Saturday (never today), 9 to 5 in the club's time zone.
+    const [sat] = await sql<{ a: string; b: string }[]>`with d as (select (now() at time zone ${tz})::date as today)
+      select ((today + (7 - extract(dow from today)::int + 6) % 7 + case when extract(dow from today) = 6 then 7 else 0 end) + time '09:00') at time zone ${tz} as a,
+        ((today + (7 - extract(dow from today)::int + 6) % 7 + case when extract(dow from today) = 6 then 7 else 0 end) + time '17:00') at time zone ${tz} as b from d`;
+    await createClosure(admin.id, { spaceId: rink, startsAt: new Date(sat.a), endsAt: new Date(sat.b), reason: "the ice resurfacer is being repaired", workOrderNumber: 41 });
+    await facilityCatchUp(org);
+  }
+}
 
 /**
  * Anonymous demo sales on public skating, so the Front desk and the Calendar have something to show:

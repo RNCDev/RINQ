@@ -259,8 +259,9 @@ async function resetChecks() {
     join group_member gm on gm.person_id = g.minor_person_id and (gm.ends_on is null or gm.ends_on >= current_date)
     join session_eligible_group e on e.group_id = gm.group_id join scheduled_session s on s.id = e.session_id
     where g.guardian_person_id = any(${ids}::uuid[]) and g.ended_at is null and s.id in (${team}) and s.starts_at > now() order by s.starts_at limit 1`;
+  // (On a seed-only database the demo closure can cancel the only upcoming session a persona's kid has.)
   if (kid) ok("a persona answers", (await R.answer(kid.g, kid.s, kid.k, "maybe", "Reset check")) === "ok");
-  ok("changes were made", (await counts()) !== before);
+  if (kid) ok("changes were made", (await counts()) !== before);
   await loadDemo();
   ok("loadDemo resets answers and attendance", (await counts()) === before, `${before} vs ${await counts()}`);
   ok("shared-skate rows are still unchanged", (await shared()) === sharedBefore);

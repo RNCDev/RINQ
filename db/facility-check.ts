@@ -277,6 +277,70 @@ async function dataChecks() {
   }
 }
 
+async function resetChecks() {
+  const D = await import("../lib/facility-data");
+  const { loadDemo } = await import("../lib/demo-data");
+  const { listPersonas } = await import("../lib/personas");
+  const [org] = await sql<{ id: string; tz: string }[]>`select id, timezone tz from organization order by created_at limit 1`;
+  const [{ admin }] = await sql<{ admin: string }[]>`select ra.person_id admin from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+    where rt.key = 'club_admin' and ra.scope_group_id is null and ra.organization_id = ${org.id} limit 1`;
+  // Someone moved and renamed a room before the reset: the reset puts the drawn plan back.
+  await loadDemo();
+  const [snack] = await sql<{ id: string; x: number }[]>`select id, (attributes->>'x')::int x from space where organization_id = ${org.id} and name = 'Snack bar'`;
+  await D.saveLayout(admin, [{ id: snack.id, x: 0, y: 0, w: 40, h: 40, name: "Facility Check cafe" }]);
+  await loadDemo();
+  const counts = async () => (await sql<Record<string, number>[]>`select
+      (select count(*)::int from space where organization_id = ${org.id}) spaces,
+      (select count(*)::int from work_order where organization_id = ${org.id}) wos,
+      (select count(*)::int from closure where organization_id = ${org.id}) closures,
+      (select count(*)::int from equipment_reading r join equipment e on e.id = r.equipment_id where e.organization_id = ${org.id}) readings,
+      (select count(*)::int from scheduled_session where organization_id = ${org.id} and status = 'cancelled') cancelled,
+      (select count(*)::int from locker_assignment where organization_id = ${org.id}) lockers`)[0];
+  const first = await counts();
+  const [back] = await sql<{ name: string; x: number }[]>`select name, (attributes->>'x')::int x from space where id = ${snack.id}`;
+  ok("reset: a renamed, moved room is put back", back?.name === "Snack bar" && back.x === snack.x, JSON.stringify(back));
+  ok("reset: no duplicate rooms", (await sql`select name from space where organization_id = ${org.id} and parent_space_id is null group by name having count(*) > 1`).length === 0);
+
+  const view = await D.facilityView(admin);
+  const state = (name: string) => view?.rooms.find((r) => r.name === name)?.state;
+  ok("reset: the Zamboni room has open work", state("Zamboni room") === "work", String(state("Zamboni room")));
+  ok("reset: the mechanical room is flagged (compressor 2 oil pressure low)", state("Mechanical room") === "work", String(state("Mechanical room")));
+  const wos = await sql<{ number: number; title: string; status: string; priority: string; company: string | null; cost: number | null; reporter: string | null; equipment: string | null; room: string }[]>`
+    select w.number, w.title, w.status, w.priority, w.assignee_company company, w.cost_cents cost, w.reporter_person_id reporter, e.name equipment, s.name room
+    from work_order w join space s on s.id = w.space_id left join equipment e on e.id = w.equipment_id where w.organization_id = ${org.id} order by w.number`;
+  const wo = (n: number) => wos.find((w) => w.number === n);
+  ok("reset: #41 Zamboni leak, urgent, waiting on the service company", wo(41)?.title === "Zamboni: hydraulic leak" && wo(41)?.priority === "urgent" && wo(41)?.status === "waiting"
+    && wo(41)?.company === "Ice equipment service" && wo(41)?.equipment === "Zamboni" && wo(41)?.room === "Zamboni room", JSON.stringify(wo(41)));
+  const { personas } = await listPersonas();
+  ok("reset: #42 reported by the first persona", wo(42)?.title === "Women's room sink leaking" && wo(42)?.status === "open" && wo(42)?.reporter === personas[0]?.personId, JSON.stringify(wo(42)));
+  ok("reset: #40 done, $85", wo(40)?.status === "done" && wo(40)?.cost === 8500, JSON.stringify(wo(40)));
+
+  const [c] = await sql<{ id: string; reason: string; wo: number; local: string; endsLocal: string }[]>`select c.id, c.reason, w.number wo,
+      to_char(c.starts_at at time zone ${org.tz}, 'Dy HH24:MI') local, to_char(c.ends_at at time zone ${org.tz}, 'Dy HH24:MI') "endsLocal"
+    from closure c join space s on s.id = c.space_id left join work_order w on w.id = c.work_order_id where c.organization_id = ${org.id} and s.name = 'Main rink' and s.parent_space_id is null`;
+  ok("reset: the rink closes Saturday 9 to 5 for the Zamboni", c?.reason === "the ice resurfacer is being repaired" && c.wo === 41 && c.local === "Sat 09:00" && c.endsLocal === "Sat 17:00", JSON.stringify(c));
+  const [{ open: openOnSat, cancelled: cancelledOnSat }] = await sql<{ open: number; cancelled: number }[]>`select
+      count(*) filter (where s.status <> 'cancelled')::int open, count(*) filter (where s.status = 'cancelled' and s.cancelled_reason = 'the ice resurfacer is being repaired')::int cancelled
+    from scheduled_session s join closure c on c.id = ${c?.id ?? null}::uuid
+    join space sp on sp.id = s.space_id where (sp.id = c.space_id or sp.parent_space_id = c.space_id) and s.starts_at < c.ends_at and s.ends_at > c.starts_at`;
+  ok("reset: Saturday's rink sessions are cancelled with the reason", openOnSat === 0 && cancelledOnSat > 0, `${openOnSat} open, ${cancelledOnSat} cancelled`);
+  const [{ sold, voided }] = await sql<{ sold: number; voided: number }[]>`select count(*)::int sold, count(*) filter (where o.status = 'void')::int voided
+    from ticket_order o join scheduled_session s on s.id = o.session_id where s.cancelled_reason = 'the ice resurfacer is being repaired'`;
+  ok("reset: Saturday's tickets are refunded", sold === 0 || voided === sold, `${voided} of ${sold}`);
+  console.log(`  (Saturday: ${voided} ticket orders refunded)`);
+  const [{ n: told }] = await sql<{ n: number }[]>`select count(distinct c.person_id)::int n from message m join conversation c on c.id = m.conversation_id
+    where c.person_id = any(${personas.map((p) => p.personId).filter(Boolean)}::uuid[]) and m.body like '%the ice resurfacer is being repaired%'`;
+  ok("reset: a persona got the closure message", told > 0, String(told));
+  const [{ n: lockers }] = await sql<{ n: number }[]>`select count(*)::int n from locker_assignment where organization_id = ${org.id} and starts_at > now() and starts_at < now() + interval '7 days'`;
+  ok("reset: locker rooms are assigned for the next week", lockers > 0, String(lockers));
+  const [z] = await sql<{ due: number }[]>`select (m.last_done_hours + m.every_hours - (select r.value from equipment_reading r where r.equipment_id = e.id and r.key = 'hours' order by taken_at desc limit 1))::float due
+    from maintenance_plan m join equipment e on e.id = m.equipment_id where e.organization_id = ${org.id} and e.name = 'Zamboni'`;
+  ok("reset: the Zamboni's service is 10 hours away", Math.round(z?.due ?? -1) === 10, JSON.stringify(z));
+
+  await loadDemo();
+  ok("reset: a second reset gives the same counts", JSON.stringify(await counts()) === JSON.stringify(first), `${JSON.stringify(first)} vs ${JSON.stringify(await counts())}`);
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -284,6 +348,7 @@ async function main() {
   if (run("schema")) await schemaChecks();
   if (run("rules")) await rulesChecks();
   if (run("data")) await dataChecks();
+  if (run("reset")) await resetChecks();
   console.log(failed ? `${failed} failed` : "all passed");
   await sql.end();
   process.exit(failed ? 1 : 0);

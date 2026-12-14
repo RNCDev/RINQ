@@ -330,8 +330,10 @@ async function resetChecks() {
       array(select permission from role_permission rp where rp.role_type_id = rt.id order by 1) as perms,
       (select count(*)::int from role_assignment ra where ra.role_type_id = rt.id and (ra.ends_on is null or ra.ends_on >= current_date)) as active
     from role_type rt order by rt.organization_id, rt.key`);
-  // Billing standing changes RINQ makes during the reset stay: they explain why a persona is paused.
-  const events = async () => (await sql<{ n: number }[]>`select count(*)::int n from audit_event where not (actor_person_id is null and action like 'billing.%')`)[0].n;
+  // Billing standing changes RINQ makes during the reset stay: they explain why a persona is paused. So does the
+  // demo's rink closure (logged as the club admin who closed it).
+  const events = async () => (await sql<{ n: number }[]>`select count(*)::int n from audit_event where not (actor_person_id is null and action like 'billing.%')
+    and not (action = 'facility.closure' and after->>'reason' = 'the ice resurfacer is being repaired')`)[0].n;
   await loadDemo();
   const before = await state();
   ok("loadDemo clears the change log", (await events()) === 0);
