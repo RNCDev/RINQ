@@ -148,7 +148,7 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
                 const cls = ["fp-room", `fp-room--${r.state}`, r.type === "rink" ? "fp-room--ice" : "", r.guess && !boxes[r.id] ? "fp-room--guess" : "",
                   r.planned ? "fp-room--planned" : "", selected === r.id ? "fp-room--sel" : "", hover === r.id ? "fp-room--hover" : "", boxes[r.id] ? "fp-room--moved" : ""].filter(Boolean).join(" ");
                 return (
-                  <button key={r.id} type="button" className={cls} aria-label={`${b.name}: ${r.planned ? "Planned" : STATE_TEXT[r.state]}`}
+                  <button key={r.id} type="button" className={cls} aria-label={`${b.name}: ${r.planned ? "Planned" : STATE_TEXT[r.state]}`} title={b.name}
                     style={{ left: `${(b.x / W) * 100}%`, top: `${(b.y / H) * 100}%`, width: `${(b.w / W) * 100}%`, height: `${(b.h / H) * 100}%` }}
                     onPointerDown={(e) => down(e, r, false)} onDoubleClick={() => rename(r)}
                     onPointerEnter={() => setHover(r.id)} onPointerLeave={() => setHover((h) => (h === r.id ? null : h))}
@@ -199,10 +199,25 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
 
 /** A room's label on the plan: its name, or just its number when the room is drawn too small to read the name. */
 function label(b: Box, scale: number) {
-  if (b.w * scale >= 64 && b.h * scale >= 30) return b.name;
+  // Labels scale with the plan, so measure in plan units: 600 9px Inter runs about 5.4 units a character,
+  // 10.5 a line. Show a name only if it wraps whole; never cut a word ("Women'"), fall back to the room
+  // number or the first word, else leave it blank: the list and the aria-label carry the full name.
+  if (9 * scale < 7) return "";
+  const room = b.w - 6, rows = Math.floor((b.h - 4) / 10.5);
+  const fits = (words: string[]) => {
+    let lines = 1, used = 0;
+    for (const w of words) {
+      const len = w.length * 5.4;
+      if (len > room) return false;
+      if (used && used + 5.4 + len > room) { lines++; used = len; } else used += (used ? 5.4 : 0) + len;
+    }
+    return lines <= rows;
+  };
+  const words = b.name.split(/\s+/);
+  if (fits(words)) return b.name;
   const n = b.name.match(/(\d+)\s*$/)?.[1];
   if (n) return n;
-  return b.w * scale >= 40 && b.h * scale >= 16 ? b.name.split(/\s+/)[0] : "";
+  return fits([words[0]]) ? words[0] : "";
 }
 
 /** The floor tabs, with an indicator that slides to the chosen floor. */
