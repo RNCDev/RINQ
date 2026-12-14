@@ -51,3 +51,8 @@ export const formKind = pgEnum("form_kind", ["waiver", "conduct", "medical", "ph
 // RSVP and attendance (team sessions)
 export const rsvpAnswer = pgEnum("rsvp_answer", ["going", "maybe", "not_going"]);
 export const attendanceMark = pgEnum("attendance_mark", ["present", "absent", "excused"]);
+
+// Tickets
+export const ticketChannel = pgEnum("ticket_channel", ["online", "door"]);
+export const ticketStatus = pgEnum("ticket_status", ["valid", "checked_in", "void"]);
+export const ticketLineKind = pgEnum("ticket_line_kind", ["admission", "member", "under4", "rental"]);

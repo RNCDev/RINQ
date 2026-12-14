@@ -47,6 +47,7 @@ erDiagram
   space |o--o{ space : "parent_space_id"
   allocation_plan ||--o{ allocation : "plan_id"
   space ||--o{ allocation : "space_id"
+  ticket_series |o--o{ allocation : "ticket_series_id"
   allocation ||--o{ allocation_owner : "allocation_id"
   person_group |o--o{ allocation_owner : "group_id"
   external_org |o--o{ allocation_owner : "external_org_id"
@@ -379,6 +380,7 @@ erDiagram
     date valid_from
     date valid_until
     integer rate_cents_per_hour "nullable"
+    uuid ticket_series_id FK "nullable"
   }
   allocation_owner {
     uuid id PK
@@ -448,6 +450,7 @@ erDiagram
   }
   allocation_plan ||--o{ allocation : "plan_id"
   space ||--o{ allocation : "space_id"
+  ticket_series |o--o{ allocation : "ticket_series_id"
   allocation ||--o{ allocation_owner : "allocation_id"
   person_group |o--o{ allocation_owner : "group_id"
   external_org |o--o{ allocation_owner : "external_org_id"
@@ -799,4 +802,7 @@ State machines only. Configurable vocabularies (role types, space types, sports)
 | `policy_kind` | access, capacity, guest, pricing, account, eligibility, activation, allocation, compliance, communication |
 | `rsvp_answer` | going, maybe, not_going |
 | `session_status` | tentative, confirmed, cancelled, completed |
+| `ticket_channel` | online, door |
+| `ticket_line_kind` | admission, member, under4, rental |
+| `ticket_status` | valid, checked_in, void |
 | `trade_status` | offered, accepted, declined, in_mediation, resolved, withdrawn |

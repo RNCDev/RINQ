@@ -33,7 +33,7 @@ async function schemaChecks() {
   ok("a system Club admin role per organization", orgs.admins === orgs.n, JSON.stringify(orgs));
   const msgT = await sql<{ t: string }[]>`select table_name t from information_schema.tables where table_name in ('conversation', 'message', 'conversation_read')`;
   ok("messaging tables exist", msgT.length === 3, msgT.map((x) => x.t).join(","));
-  ok("Club admin permissions", (await perms("club_admin")) === "accounts.view,audit.view,club.view,forms.manage,medical.view,messages.announce,messages.inbox,messages.moderate,people.search,roles.manage", await perms("club_admin"));
+  ok("Club admin permissions", (await perms("club_admin")) === "accounts.view,audit.view,club.view,forms.manage,medical.view,messages.announce,messages.inbox,messages.moderate,people.search,roles.manage,tickets.manage,tickets.sell", await perms("club_admin"));
   const formT = await sql<{ t: string }[]>`select table_name t from information_schema.tables where table_name in ('form_document', 'form_version', 'form_signature', 'medical_record', 'emergency_contact')`;
   ok("forms tables exist", formT.length === 5, formT.map((x) => x.t).join(","));
   const [others] = await sql<{ n: number }[]>`select count(*)::int n from role_permission rp join role_type r on r.id = rp.role_type_id

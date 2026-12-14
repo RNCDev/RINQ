@@ -22,7 +22,8 @@
     "db:rbac:check": "tsx db/rbac-check.ts",
     "db:messages:check": "tsx db/messages-check.ts",
     "db:forms:check": "tsx db/forms-check.ts",
-    "db:rsvp:check": "tsx db/rsvp-check.ts"
+    "db:rsvp:check": "tsx db/rsvp-check.ts",
+    "db:tickets:check": "tsx db/tickets-check.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

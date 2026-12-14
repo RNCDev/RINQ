@@ -12,12 +12,12 @@ const TEAM: PermissionKey[] = ["team.manage", "messages.moderate", "messages.ann
 
 /** Role key → its default permissions. A key not listed here gets none. */
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
-  [CLUB_ADMIN_KEY]: [...CLUB, "roles.manage", "audit.view", "forms.manage", "medical.view"],
+  [CLUB_ADMIN_KEY]: [...CLUB, "roles.manage", "audit.view", "forms.manage", "medical.view", "tickets.sell", "tickets.manage"],
   commissioner: CLUB,
   league_owner: CLUB,
-  club_staff: CLUB,
+  club_staff: [...CLUB, "tickets.sell"],
   board_member: CLUB,
-  front_desk: CLUB,
+  front_desk: [...CLUB, "tickets.sell"],
   team_owner: TEAM,
   team_manager: TEAM,
   program_head: TEAM,

@@ -6,13 +6,14 @@
  * Plus who may attend (eligibility), who signed up or hosts (participants), and ice trades.
  */
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, pgTable, smallint, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, check, date, index, integer, pgTable, smallint, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { at, createdAt, id } from "./_shared";
 import { allocationKind, attendanceMark, rsvpAnswer, participantRole, participantStatus, planStatus, sessionStatus, tradeStatus } from "./enums";
 import { space } from "./facility";
 import { entitlement } from "./commerce";
 import { externalOrg, person, personGroup } from "./people";
 import { organizationId } from "./tenancy";
+import { ticketSeries } from "./tickets";
 
 /** The yearly plan. Versioned; publishing it generates allocations' sessions. */
 export const allocationPlan = pgTable("allocation_plan", {
@@ -45,6 +46,8 @@ export const allocation = pgTable("allocation", {
   validUntil: date().notNull(),
   /** Contract ice only: hourly rate in cents. */
   rateCentsPerHour: integer(),
+  /** Public sessions: the ticket series that prices them (lib/tickets.ts). */
+  ticketSeriesId: uuid().references((): AnyPgColumn => ticketSeries.id),
   createdAt: createdAt(),
 }, (t) => [
   index().on(t.planId),

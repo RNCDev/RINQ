@@ -273,6 +273,9 @@ export function describe(e: Pick<Ev, "action" | "before" | "after">): string {
     case "forms.publish": return `published version ${a.version} of ${q(a.title)} ${a.resign ? "and asked everyone to sign again" : "as a correction"}`;
     case "medical.view": return `looked at ${a.name ?? "someone"}'s medical details`;
     case "medical.share": return `${a.share ? "shared" : "stopped sharing"} ${a.name ?? b.name ?? "someone"}'s medical details with coaches`;
+    case "tickets.void": return `voided ticket ${a.code} for ${q(a.title)} on ${a.day}`;
+    case "tickets.series": return `changed ${a.name}: ${a.changes}`;
+    case "tickets.override": return `changed tickets for ${q(a.title)} on ${a.day}: ${a.changes}`;
     case "attendance.take": return `took attendance for ${q(a.title)} on ${a.day} (${a.present} present, ${a.absent} absent, ${a.excused} excused)`;
     default: return e.action;
   }
