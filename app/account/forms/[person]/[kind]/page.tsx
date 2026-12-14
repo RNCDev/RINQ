@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { readDocument, type Kind } from "@/lib/forms";
+import { readDocument, SAMPLE_LINE, type Kind } from "@/lib/forms";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../../../../AppBar";
 import { PageHead } from "../../../../ui";
@@ -29,7 +29,8 @@ export default async function DocumentPage({ params, searchParams }: { params: P
         ) : (
           <div className="split">
             <section className="rq-card forms__doc" aria-label={doc.title}>
-              {doc.body.split(/\n{2,}/).map((para, i) => <p key={i} className={i === 0 ? "forms__sample" : undefined}>{para}</p>)}
+              <p className="forms__sample">{SAMPLE_LINE}</p>
+              {doc.body.split(/\n{2,}/).filter((para) => para.trim() !== SAMPLE_LINE).map((para, i) => <p key={i}>{para}</p>)}
             </section>
             <aside className="section" aria-label="Sign">
               {kind === "medical" ? (

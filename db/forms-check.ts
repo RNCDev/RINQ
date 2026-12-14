@@ -238,12 +238,59 @@ async function resetChecks() {
   ok("loadDemo resets forms", (await counts()) === before, `${before} vs ${await counts()}`);
 }
 
+/** Findings from the final review. Throwaway club and people; cleans up. */
+async function reviewChecks() {
+  const F = await import("../lib/forms");
+  const tag = `forms-review ${Date.now()}`;
+  const [o] = await sql<{ id: string }[]>`insert into organization (name, slug) values (${tag}, ${tag.replace(/\W+/g, "-")}) returning id`;
+  const people: string[] = [];
+  try {
+    await sql`insert into season (organization_id, name, starts_on, ends_on) values (${o.id}, 'Now', current_date - 30, current_date + 30)`;
+    const [p] = await sql<{ id: string }[]>`insert into person (organization_id, first_name, last_name, date_of_birth) values (${o.id}, 'New', ${tag}, '1980-01-01') returning id`;
+    const [nurse] = await sql<{ id: string }[]>`insert into person (organization_id, first_name, last_name, date_of_birth) values (${o.id}, 'Nurse', ${tag}, '1980-01-01') returning id`;
+    people.push(p.id, nurse.id);
+    const [g] = await sql<{ id: string }[]>`insert into person_group (organization_id, name, kind) values (${o.id}, 'Team', 'team') returning id`;
+    await sql`insert into group_member (organization_id, group_id, person_id) values (${o.id}, ${g.id}, ${p.id})`;
+
+    // A club that was migrated but never reset still has its four forms to sign.
+    const mine = await F.myForms(p.id);
+    ok("a club with no forms yet gets them on first visit", mine.people[0]?.docs.length === 4, String(mine.people[0]?.docs.length));
+    ok("and the waiver can be opened to sign", (await F.readDocument(p.id, p.id, "waiver"))?.canSign === true);
+
+    // A staff lookup of a record with only emergency contacts is still logged.
+    ok("contacts only", (await F.saveMedical(p.id, p.id, { allergies: "", conditions: "", medications: "", doctorName: "", doctorPhone: "", contacts: [{ name: "Contact", relationship: "", phone: "1" }] })) === "ok");
+    const [r] = await sql<{ id: string }[]>`insert into role_type (organization_id, key, name) values (${o.id}, 'nurse', 'Nurse') returning id`;
+    await sql`insert into role_permission (organization_id, role_type_id, permission) values (${o.id}, ${r.id}, 'medical.view')`;
+    await sql`insert into role_assignment (organization_id, person_id, role_type_id, starts_on) values (${o.id}, ${nurse.id}, ${r.id}, '2020-01-01')`;
+    await F.medicalFor(nurse.id, p.id);
+    const [v] = await sql<{ n: number }[]>`select count(*)::int n from audit_event where actor_person_id = ${nurse.id} and action = 'medical.view'`;
+    ok("a staff look at contacts only is logged", v.n === 1, String(v.n));
+  } finally {
+    await sql`delete from audit_event where organization_id = ${o.id}`;
+    await sql`delete from form_signature where organization_id = ${o.id}`;
+    await sql`delete from form_version where document_id in (select id from form_document where organization_id = ${o.id})`;
+    await sql`delete from form_document where organization_id = ${o.id}`;
+    await sql`delete from emergency_contact where organization_id = ${o.id}`;
+    await sql`delete from medical_record where organization_id = ${o.id}`;
+    await sql`delete from role_assignment where organization_id = ${o.id}`;
+    await sql`delete from role_permission where organization_id = ${o.id}`;
+    await sql`delete from role_type where organization_id = ${o.id}`;
+    await sql`delete from group_member where organization_id = ${o.id}`;
+    await sql`delete from conversation where organization_id = ${o.id}`;
+    await sql`delete from person_group where organization_id = ${o.id}`;
+    await sql`delete from person where organization_id = ${o.id}`;
+    await sql`delete from season where organization_id = ${o.id}`;
+    await sql`delete from organization where id = ${o.id}`;
+  }
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("rules")) await rulesChecks();
   if (run("describe")) await describeChecks();
+  if (run("review")) await reviewChecks();
   if (run("reset")) await resetChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");

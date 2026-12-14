@@ -106,9 +106,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
                 text={officeReply.last ?? ""} action={<Link className="rq-btn" href={`/messages/${officeReply.id}`}>Read it</Link>} />
             )}
             {owesForms.length > 0 && (() => {
-              const p = owesForms[0];
-              const who = p.id === me.id ? "you" : p.name.split(" ")[0];
-              const title = p.status === "waiver" ? `Sign the waiver for ${who}` : `Your forms for ${forms.season!.name}`;
+              const p = owesForms.find((x) => x.id !== me.id) ?? owesForms[0];
+              const who = p.name.split(" ")[0];
+              const title = p.id === me.id ? `Your forms for ${forms.season!.name}` : p.status === "waiver" ? `Sign the waiver for ${who}` : `Forms for ${who}`;
               return (
                 <Insight tone="warn" icon="shield" eyebrow="Forms" title={title}
                   text={`${owesForms.map((x) => `${x.id === me.id ? "You" : x.name.split(" ")[0]}: ${STATUS[x.status].text.toLowerCase()}`).join(" · ")}. Coaches see who still owes forms; registering isn't blocked.`}

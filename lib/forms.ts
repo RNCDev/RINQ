@@ -140,6 +140,7 @@ export type FormPerson = { id: string; name: string; minor: boolean; asked: bool
 export async function myForms(viewerId: string): Promise<{ season: { id: string; name: string } | null; people: FormPerson[] }> {
   const org = await orgOf(viewerId);
   if (!org) return { season: null, people: [] };
+  await ensureForms(org);
   const season = await currentSeason(org);
   const people = await sql<{ id: string; name: string; minor: boolean; asked: boolean; sign: boolean; medical: boolean; self: boolean }[]>`
     select p.id, ${NAME} as name, ${MINOR(sql`p.id`)} as minor, ${ASKED(sql`p.id`)} as asked, true as sign, true as medical, true as self
@@ -164,6 +165,7 @@ export async function readDocument(viewerId: string, subjectId: string, kind: Ki
   if (!isKind(kind)) return null;
   const r = await relation(viewerId, subjectId);
   if (!r) return null;
+  await ensureForms(r.org);
   const [d] = await sql<{ title: string; version: number; body: string }[]>`
     select d.title, v.version, v.body from form_document d join form_version v on v.document_id = d.id
     where d.organization_id = ${r.org} and d.kind = ${kind}::form_kind order by v.version desc limit 1`;
@@ -235,7 +237,8 @@ export async function medicalFor(viewerId: string, subjectId: string, opts: { ed
   const contacts = await sql<Contact[]>`select name, coalesce(relationship, '') relationship, phone from emergency_contact where person_id = ${subjectId} order by position`;
   const has = Boolean(rec && FIELDS.some((f) => rec[f]));
   const sees = own || staff || (coach && Boolean(rec?.share));
-  if (has && sees && !own) await logView(org, viewerId, subjectId, p.name);
+  // Staff looks are logged whenever there is anything to see; coaches' only when they see details.
+  if (staff ? Boolean(rec) || contacts.length > 0 : has && sees && coach) await logView(org, viewerId, subjectId, p.name);
   const details = rec && sees ? { allergies: rec.allergies, conditions: rec.conditions, medications: rec.medications, doctorName: rec.doctorName, doctorPhone: rec.doctorPhone } : null;
   return { name: p.name, canEdit: own, share: Boolean(rec?.share), details: own && !rec ? { allergies: "", conditions: "", medications: "", doctorName: "", doctorPhone: "" } : details, hidden: has && !sees, contacts: [...contacts] };
 }
@@ -300,6 +303,7 @@ export async function rosterForms(viewerId: string, groupId: string): Promise<Ma
     select gm.person_id id, coalesce(m.allergies, m.conditions, m.medications, m.doctor_name, m.doctor_phone) is not null has, coalesce(m.share_with_coaches, false) share
     from group_member gm left join medical_record m on m.person_id = gm.person_id
     where gm.group_id = ${groupId} and gm.organization_id = ${org} and (gm.ends_on is null or gm.ends_on >= current_date)`;
+  await ensureForms(org);
   const season = await currentSeason(org);
   const st = await states(org, season?.id ?? null, players.map((p) => p.id));
   const staff = await can(viewerId, "medical.view");
@@ -322,6 +326,7 @@ export async function owing(groupIds: string[]): Promise<number> {
     where gm.group_id = any(${ids}::uuid[]) and (gm.ends_on is null or gm.ends_on >= current_date)`;
   if (!people.length) return 0;
   const org = people[0].org;
+  await ensureForms(org);
   const season = await currentSeason(org);
   if (!season) return 0;
   const st = await states(org, season.id, people.map((p) => p.id));
@@ -389,6 +394,9 @@ export async function formsOverview(adminId: string): Promise<Overview | null> {
 
 /** Makes sure the club has its four documents, each with at least version 1 (sample text). Idempotent. */
 export async function ensureForms(orgId: string, q: Tx | typeof sql = sql) {
+  const [have] = await q<{ n: number }[]>`select count(*)::int n from form_document d where d.organization_id = ${orgId}
+    and exists (select 1 from form_version v where v.document_id = d.id)`;
+  if (have.n === KINDS.length) return;
   for (const kind of KINDS) {
     await q`insert into form_document (organization_id, kind, title) values (${orgId}, ${kind}::form_kind, ${TITLES[kind]}) on conflict do nothing`;
     await q`insert into form_version (document_id, version, body, resign)
