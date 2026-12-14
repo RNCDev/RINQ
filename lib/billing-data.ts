@@ -23,8 +23,8 @@ export function halfOf(seasons: { startsOn: string; endsOn: string }[], today: s
   return past ? len(past) : 91;
 }
 
-export async function halfSeasonDays(org: string, today: string): Promise<number> {
-  const seasons = await sql<{ startsOn: string; endsOn: string }[]>`
+export async function halfSeasonDays(org: string, today: string, tx: Tx = sql): Promise<number> {
+  const seasons = await tx<{ startsOn: string; endsOn: string }[]>`
     select to_char(starts_on, 'YYYY-MM-DD') as "startsOn", to_char(ends_on, 'YYYY-MM-DD') as "endsOn" from season where organization_id = ${org}`;
   return halfOf([...seasons], today);
 }
@@ -44,21 +44,29 @@ async function load(tx: Tx, tz: string, ids: string[]) {
     tx<{ account: string; day: string; cents: number }[]>`
       select billing_account_id as account, to_char(coalesce(received_at, created_at) at time zone ${tz}, 'YYYY-MM-DD') as day, amount_cents as cents
       from payment where billing_account_id = any(${ids}::uuid[]) and status = 'succeeded'`,
-    tx<{ account: string; id: string; number: string; issuedOn: string; dueOn: string; totalCents: number }[]>`
-      select billing_account_id as account, id, number, to_char(issued_at at time zone ${tz}, 'YYYY-MM-DD') as "issuedOn",
+    tx<{ account: string; id: string; number: string; issuedOn: string; dueOn: string; totalCents: number; status: string }[]>`
+      select billing_account_id as account, id, number, status::text as status, to_char(issued_at at time zone ${tz}, 'YYYY-MM-DD') as "issuedOn",
         to_char(due_at at time zone ${tz}, 'YYYY-MM-DD') as "dueOn", total_cents as "totalCents"
       from invoice where billing_account_id = any(${ids}::uuid[]) and status <> 'void' and issued_at is not null and due_at is not null`,
     tx<{ account: string; kind: "reminder" | "paused"; day: string }[]>`
       select billing_account_id as account, kind, to_char(day, 'YYYY-MM-DD') as day from billing_notice where billing_account_id = any(${ids}::uuid[])`,
   ]);
-  const by = <T extends { account: string }>(rows: readonly T[], id: string) => rows.filter((r) => r.account === id);
-  return (a: AcctRow, half: number, enforce: boolean): AccountIn => ({
+  const group = <T extends { account: string }>(rows: readonly T[]) => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) m.set(r.account, [...(m.get(r.account) ?? []), r]);
+    return m;
+  };
+  const g = { charges: group(charges), payments: group(payments), invoices: group(invoices), notices: group(notices) };
+  const by = <K extends keyof typeof g>(k: K, id: string) => (g[k].get(id) ?? []) as (typeof g)[K] extends Map<string, infer V> ? V : never;
+  const statusOf = new Map(invoices.map((i) => [`${i.account}:${i.number}`, i.status]));
+  const input = (a: AcctRow, half: number, enforce: boolean): AccountIn => ({
     id: a.id, billingDay: a.billingDay, standing: a.standing, halfSeasonDays: half, enforce,
-    charges: by(charges, a.id).map((c) => ({ id: c.id, day: c.day, at: new Date(c.at), cents: c.cents, invoiceId: c.invoiceId })),
-    payments: by(payments, a.id).map((p) => ({ day: p.day, cents: p.cents })),
-    invoices: by(invoices, a.id).map((i) => ({ id: i.id, number: i.number, issuedOn: i.issuedOn, dueOn: i.dueOn, totalCents: i.totalCents })),
-    noticesSent: by(notices, a.id).map((n) => ({ kind: n.kind, day: n.day })),
+    charges: by("charges", a.id).map((c) => ({ id: c.id, day: c.day, at: new Date(c.at), cents: c.cents, invoiceId: c.invoiceId })),
+    payments: by("payments", a.id).map((p) => ({ day: p.day, cents: p.cents })),
+    invoices: by("invoices", a.id).map((i) => ({ id: i.id, number: i.number, issuedOn: i.issuedOn, dueOn: i.dueOn, totalCents: i.totalCents })),
+    noticesSent: by("notices", a.id).map((n) => ({ kind: n.kind, day: n.day })),
   });
+  return Object.assign(input, { statusOf });
 }
 
 /** Pausing is enforced only when the club's account policy says half a season / block charging. */
@@ -76,10 +84,15 @@ const credit = (tx: Tx, org: string) => tx<AcctRow[]>`
 /** Bring every credit account in the organization up to date for today. */
 export async function catchUp(org: string): Promise<void> {
   await sql.begin(async (tx) => {
+    // Everything below runs on this transaction's own connection: a second one from the pool while holding
+    // the lock could deadlock against page views queued on the lock. The timeout is a backstop.
+    await tx`set local lock_timeout = '10s'`;
     await tx`select pg_advisory_xact_lock(hashtext(${`billing:${org}`}))`;
     const tz = await tzOf(tx, org);
     const today = safeToday(tz);
-    const [half, enforce, accounts] = await Promise.all([halfSeasonDays(org, today), enforced(tx, org), credit(tx, org)]);
+    const half = await halfSeasonDays(org, today, tx);
+    const enforce = await enforced(tx, org);
+    const accounts = await credit(tx, org);
     if (!accounts.length) return;
     const input = await load(tx, tz, accounts.map((a) => a.id));
     const at = (day: string, time = "00:00") => tx`(${`${day} ${time}`}::timestamp at time zone ${tz})`;
@@ -93,6 +106,7 @@ export async function catchUp(org: string): Promise<void> {
         if (inv) await tx`update charge set invoice_id = ${inv.id} where id = any(${n.chargeIds}::uuid[]) and invoice_id is null`;
       }
       for (const st of p.statuses) {
+        if (input.statusOf.get(`${a.id}:${st.number}`) === st.status) continue;
         await tx`update invoice set status = ${st.status} where billing_account_id = ${a.id} and number = ${st.number} and status is distinct from ${st.status}::invoice_status`;
       }
       if (p.standing !== a.standing) {
@@ -107,11 +121,11 @@ export async function catchUp(org: string): Promise<void> {
       for (const n of p.notices) {
         const [made] = await tx<{ id: string }[]>`insert into billing_notice (organization_id, billing_account_id, kind, day)
           values (${org}, ${a.id}, ${n.kind}, ${n.day}) on conflict do nothing returning id`;
-        if (!made) continue;
+        if (!made || !n.send) continue;
         for (const person of to) {
           await tx`insert into conversation (organization_id, kind, person_id) values (${org}, 'office', ${person}) on conflict do nothing`;
           await tx`insert into message (organization_id, conversation_id, as_office, body, created_at)
-            select ${org}, id, true, ${n.text}, ${at(n.day, "09:00")} from conversation where organization_id = ${org} and kind = 'office' and person_id = ${person}`;
+            select ${org}, id, true, ${n.text}, least(now(), ${at(n.day, "09:00")}) from conversation where organization_id = ${org} and kind = 'office' and person_id = ${person}`;
         }
       }
     }

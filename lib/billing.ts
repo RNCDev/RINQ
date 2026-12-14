@@ -20,7 +20,8 @@ export type Plan = {
   statuses: { number: string; paidCents: number; status: "issued" | "partially_paid" | "paid" }[];
   standing: Standing;
   standingSince: string;
-  notices: { kind: "reminder" | "paused"; day: string; text: string }[];
+  /** send: false for a past reminder whose money has since been paid (recorded so it is never sent later). */
+  notices: { kind: "reminder" | "paused"; day: string; text: string; send: boolean }[];
 };
 
 export const DUE_DAYS = 14;
@@ -55,9 +56,9 @@ export const invoiceNumber = (issuedOn: string, accountId: string) => `${issuedO
 const byTime = (a: BillCharge, b: BillCharge) => a.day.localeCompare(b.day) || a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id);
 const byIssue = (a: BillInvoice, b: BillInvoice) => a.issuedOn.localeCompare(b.issuedOn) || a.number.localeCompare(b.number);
 
-/** Paid amount per invoice, oldest first, from a total paid. */
+/** Paid amount per invoice, oldest first, from a total paid. A credit invoice (total below zero) pays the others too. */
 export function allocate(invoices: BillInvoice[], paid: number) {
-  let left = paid;
+  let left = paid + invoices.reduce((s, i) => s + Math.max(0, -i.totalCents), 0);
   return invoices.map((i) => {
     const owed = Math.max(0, i.totalCents);
     const p = Math.min(owed, left);
@@ -102,13 +103,15 @@ export function standingOn(a: Ctx, day: string): "good" | "reminded" | "charging
 export function plan(a: AccountIn, today: string): Plan {
   // Invoices: one per billing day for the uninvoiced charges dated before it.
   const existing = new Set(a.invoices.map((i) => i.number));
+  // Never issue back in time: a charge dated into a month already past the latest invoice waits for the next billing day.
+  const lastIssued = a.invoices.reduce((m, i) => (i.issuedOn > m ? i.issuedOn : m), "");
   const waiting = a.charges.filter((c) => c.invoiceId === null && c.day < today).sort(byTime);
   const taken = new Set<string>();
   const newInvoices: NewInvoice[] = [];
   if (waiting.length) {
     for (const d of billingDays(a.billingDay, `${waiting[0].day.slice(0, 7)}-01`, today)) {
       const number = invoiceNumber(d, a.id);
-      if (existing.has(number)) continue;
+      if (existing.has(number) || d <= lastIssued) continue;
       const lines = waiting.filter((c) => !taken.has(c.id) && c.day < d);
       if (!lines.length) continue;
       lines.forEach((c) => taken.add(c.id));
@@ -135,7 +138,8 @@ export function plan(a: AccountIn, today: string): Plan {
   if (a.standing !== "closed") {
     const now = standingOn(ctx, today);
     standing = now;
-    for (let d = addDays(today, -1); d >= first && standingOn(ctx, d) === now; d = addDays(d, -1)) standingSince = d;
+    // When it began matters only for a change (the log) or a pause (its notice); skip the walk otherwise.
+    if (now !== a.standing || now === "charging_blocked") for (let d = addDays(today, -1); d >= first && standingOn(ctx, d) === now; d = addDays(d, -1)) standingSince = d;
   }
 
   // Notices: a reminder on each due date + 1 and each billing day with something overdue; a pause notice once.
@@ -143,6 +147,8 @@ export function plan(a: AccountIn, today: string): Plan {
   const candidates = [...new Set([...allInvoices.map((i) => addDays(i.dueOn, 1)), ...billingDays(a.billingDay, first, today)])]
     .filter((d) => d <= today && d >= first).sort();
   const notices: Plan["notices"] = [];
+  // A reminder for a day already past is recorded either way, but only sent if money is still overdue today.
+  const owedToday = overdueOn(ctx, today).length > 0;
   for (const d of candidates) {
     const over = overdueOn(ctx, d);
     if (!over.length || sent.has(`reminder:${d}`)) continue;
@@ -150,7 +156,7 @@ export function plan(a: AccountIn, today: string): Plan {
     const numbers = over.map((x) => x.invoice.number);
     const due = monthDay(over[0].invoice.dueOn);
     notices.push({
-      kind: "reminder", day: d,
+      kind: "reminder", day: d, send: owedToday,
       text: numbers.length === 1
         ? `Your house account has ${money(amount)} overdue: invoice ${numbers[0]} was due ${due}. Pay it on the Account tab.`
         : `Your house account has ${money(amount)} overdue: invoices ${list(numbers)}, the oldest due ${due}. Pay it on the Account tab.`,
@@ -159,7 +165,7 @@ export function plan(a: AccountIn, today: string): Plan {
   if (standing === "charging_blocked" && !sent.has(`paused:${standingSince}`)) {
     const unpaid = oldestUnpaid(a, standingSince)!;
     notices.push({
-      kind: "paused", day: standingSince,
+      kind: "paused", day: standingSince, send: true,
       text: `Charging to your house account is paused: a charge from ${monthDay(unpaid.day)} is still unpaid after half a season. Pay the balance on the Account tab and you can charge again straight away.`,
     });
   }

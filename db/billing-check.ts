@@ -93,6 +93,44 @@ async function rulesChecks() {
     const p = Bl.plan(acct({ charges: [ch("2026-12-01", 2000)], payments: [{ day: "2026-12-02", cents: 2000 }] }), "2027-01-20");
     ok("paid before the reminder: no reminder", p.notices.length === 0 && p.standing === "good");
   }
+  {
+    // Review 2: paid before the catch-up ran: the reminders are recorded but not sent.
+    const p = Bl.plan(acct({
+      charges: [ch("2026-08-20", 5000, "iSep")],
+      invoices: [{ id: "iSep", number: "2026-09-3F2A9C1B", issuedOn: "2026-09-01", dueOn: "2026-09-15", totalCents: 5000 }],
+      payments: [{ day: "2026-12-10", cents: 5000 }],
+    }), TODAY);
+    ok("paid-since: past reminders are recorded, not sent", p.standing === "good" && p.notices.length > 0 && p.notices.every((x) => !x.send), JSON.stringify(p.notices.map((x) => [x.day, x.send])));
+    const owed = Bl.plan(acct({ charges: [ch("2026-10-10", 1500)] }), TODAY);
+    ok("still owed: reminders are sent", owed.notices.length > 0 && owed.notices.every((x) => x.send));
+  }
+  {
+    // Review 3: a charge back-dated into a month with no invoice waits for the next billing day.
+    const p = Bl.plan(acct({
+      charges: [ch("2026-11-10", 5000, "iDec"), ch("2026-10-05", 2000)],
+      invoices: [{ id: "iDec", number: "2026-12-3F2A9C1B", issuedOn: "2026-12-01", dueOn: "2026-12-15", totalCents: 5000 }],
+      payments: [{ day: "2026-12-10", cents: 5000 }],
+    }), TODAY);
+    ok("late-charge: no invoice issued back in time", p.newInvoices.length === 0 && p.notices.length === 0 && p.standing === "good", JSON.stringify(p.newInvoices));
+  }
+  {
+    // Review 4: a credit invoice pays the older open one.
+    const p = Bl.plan(acct({
+      charges: [ch("2026-10-05", 10000, "iNov"), ch("2026-11-03", -10000, "iDec")],
+      invoices: [{ id: "iNov", number: "2026-11-3F2A9C1B", issuedOn: "2026-11-01", dueOn: "2026-11-15", totalCents: 10000 },
+        { id: "iDec", number: "2026-12-3F2A9C1B", issuedOn: "2026-12-01", dueOn: "2026-12-15", totalCents: -10000 }],
+    }), TODAY);
+    const st = Object.fromEntries(p.statuses.map((x) => [x.number, x.status]));
+    ok("credit: a later credit clears the older invoice", st["2026-11-3F2A9C1B"] === "paid" && p.standing === "good", `${JSON.stringify(st)} ${p.standing}`);
+  }
+  {
+    // Review 6: years of good history plan quickly.
+    const charges = Array.from({ length: 1500 }, (_, i) => ch(Bl.billingDays(1, "2022-01-01", "2026-12-01")[i % 59].replace(/-01$/, "-05"), 500));
+    const payments = charges.map((c) => ({ day: c.day.replace(/-05$/, "-06"), cents: 500 }));
+    const t = Date.now();
+    Bl.plan(acct({ charges, payments }), TODAY);
+    ok("speed: five years of history in under 300 ms", Date.now() - t < 300, `${Date.now() - t} ms`);
+  }
   ok("negative-correction nets on its invoice", Bl.plan(acct({ charges: [ch("2026-11-03", 4000), ch("2026-11-10", -500)] }), TODAY).newInvoices[0]?.totalCents === 3500);
 }
 
@@ -157,6 +195,10 @@ async function dataChecks() {
     ok("idempotent: a second catch-up adds nothing", (await counts()) === first, `${first} vs ${await counts()}`);
     await Promise.all([D.catchUp(org), D.catchUp(org)]);
     ok("concurrent: two at once add nothing", (await counts()) === first);
+    const many = await Promise.race([Promise.all(Array.from({ length: 8 }, () => D.catchUp(org))).then(() => "done"), new Promise((r) => setTimeout(() => r("hung"), 15000))]);
+    ok("concurrent: eight at once finish (more than the pool)", many === "done", String(many));
+    const [{ future: futureMsgs }] = await sql<{ future: number }[]>`select count(*)::int future from message where created_at > now()`;
+    ok("no message is stamped later than now", futureMsgs === 0, String(futureMsgs));
 
     const [st] = await sql<{ s: string; o: string }[]>`select standing::text s, (select standing::text from billing_account where id = ${outside.id}) o from billing_account where id = ${acct.id}`;
     ok("a 100-day charge pauses charging", st.s === "charging_blocked", st.s);
