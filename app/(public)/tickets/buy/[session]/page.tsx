@@ -29,7 +29,7 @@ export default async function Buy({ params }: { params: Promise<{ session: strin
   return (
     <div className="pubpage">
       <PubHead eyebrow="Buy tickets" title={s.title}
-        sub={`${when}. ${money(e.admissionCents)} a skater, ${money(e.rentalCents)} skate rental, under 4 free.${memberLine ? ` ${memberLine}: log in to get the member price.` : ""}`}>
+        sub={`${when}. ${money(e.admissionCents)} a skater, ${money(e.rentalCents)} skate rental, under 4 free.${memberLine ? ` ${memberLine}${me ? "." : ": log in to get the member price."}` : ""}`}>
         <Link className="rq-btn" href={`/calendar?start=${s.day}`}>Back to the calendar</Link>
       </PubHead>
       {s.ended ? <div className="rq-card"><span className="empty">Sales for this session have closed.</span></div>

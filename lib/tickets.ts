@@ -33,6 +33,8 @@ const CODE = new RegExp(`^[${ALPHABET}]{10}$`);
 export const normalizeCode = (c: unknown) => (typeof c === "string" ? c.toUpperCase().replace(/[\s-]/g, "") : "");
 const newCode = () => Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Control characters (NUL among them) never reach the database. */
+const CONTROL = /[\u0000-\u001f\u007f]/;
 const NAME = sql`coalesce(p.preferred_name, p.first_name) || ' ' || p.last_name`;
 export const dayLabel = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 export const money = (c: number) => `$${(c / 100).toFixed(2)}`;
@@ -168,6 +170,13 @@ async function place(s: Sale): Promise<{ code: Code; ticket?: string }> {
     const [h] = await tx<{ sold: number }[]>`select coalesce(sum(l.quantity), 0)::int sold from ticket_line l join ticket_order o on o.id = l.order_id
       where o.session_id = ${s.e.session.id} and o.status <> 'void' and ${HEADS}`;
     if (h.sold + want > s.e.capacity) return { code: "soldout" as Code };
+    // A member gets one ticket per session: checked here, under the lock, so a double click or two desks can't give two.
+    const members = s.lines.filter((l) => l.kind === "member" && l.personId).map((l) => l.personId as string);
+    if (members.length) {
+      const [dup] = await tx<{ n: number }[]>`select count(*)::int n from ticket_line l join ticket_order o on o.id = l.order_id
+        where o.session_id = ${s.e.session.id} and o.status <> 'void' and l.person_id = any(${members}::uuid[])`;
+      if (dup.n) return { code: "invalid" as Code };
+    }
     let id: string | undefined;
     let code = "";
     for (let i = 0; i < 5 && !id; i++) {
@@ -208,8 +217,8 @@ export async function buy(input: BuyInput): Promise<{ code: Code; ticket?: strin
     name ||= me.name;
     email ||= me.email ?? "";
   }
-  if (name.length < 1 || name.length > 80 || name.includes("\u0000")) return { code: "invalid" };
-  if (email ? email.length > 254 || !EMAIL.test(email) : !viewer) return { code: "invalid" };
+  if (name.length < 1 || name.length > 80 || CONTROL.test(name)) return { code: "invalid" };
+  if (email ? email.length > 254 || !EMAIL.test(email) || CONTROL.test(email) : !viewer) return { code: "invalid" };
   return place({ e, lines: q.lines, buyerName: name, buyerEmail: email || null, buyerPersonId: viewer, channel: "online", sellerId: null, checkIn: false });
 }
 
@@ -264,6 +273,7 @@ export async function doorSale(viewerId: string, sessionId: string, counts: Coun
   if (e.session.ended) return { code: "closed" };
   const c = cleanCounts(counts);
   if (!c || c.members.length) return { code: "invalid" };
+  if (typeof buyerName === "string" && CONTROL.test(buyerName)) return { code: "invalid" };
   const name = typeof buyerName === "string" && buyerName.trim() ? buyerName.trim().slice(0, 80) : "Walk-in";
   return place({ e, lines: lines(e, c), buyerName: name, buyerEmail: null, buyerPersonId: null, channel: "door", sellerId: viewerId, checkIn: true });
 }
@@ -271,7 +281,7 @@ export async function doorSale(viewerId: string, sessionId: string, counts: Coun
 /** Members (and non-members) matching a name, for the desk. */
 export async function memberLookup(viewerId: string, sessionId: string, q: string): Promise<{ id: string; name: string; member: boolean; checkedIn: boolean }[]> {
   const text = typeof q === "string" ? q.trim() : "";
-  if (text.length < 2 || text.length > 60 || !isId(viewerId) || !(await can(viewerId, "tickets.sell"))) return [];
+  if (text.length < 2 || text.length > 60 || CONTROL.test(text) || !isId(viewerId) || !(await can(viewerId, "tickets.sell"))) return [];
   const e = await effective(sessionId);
   if (!e) return [];
   const like = `%${text.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;

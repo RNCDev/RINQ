@@ -21,10 +21,11 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
   const from = isValidYmd(start) && start >= today ? start : today;
   const all = show === "all";
   const [org, pass] = await Promise.all([clubOrgId(), hasDemoPass()]);
-  const skates = org ? await publicSkates(org, from, DAYS) : [];
-  // Public skating comes from the rink schedule; lessons, Learn to Play and events from the website's list.
+  // Past the demo password, public skating comes from the rink schedule (prices, seats, Buy tickets); lessons, Learn to
+  // Play and events from the website's list. Strangers see the website's own calendar, untouched by demo activity.
+  const skates = org && pass ? await publicSkates(org, from, DAYS) : null;
   const days = publicDays(from, DAYS).map((d) => {
-    const merged = [...d.sessions.filter((s) => s.kind !== "skate"), ...skates.filter((s) => s.day === d.day)].sort((a, b) => a.startMin - b.startMin);
+    const merged = skates ? [...d.sessions.filter((s) => s.kind !== "skate"), ...skates.filter((s) => s.day === d.day)].sort((a, b) => a.startMin - b.startMin) : d.sessions;
     return { ...d, sessions: all ? merged : merged.filter((s) => s.kind === "skate" || s.kind === "event") };
   });
   const q = (o: { start?: string; show?: boolean }) => {

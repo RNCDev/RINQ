@@ -53,7 +53,7 @@ export function BuyForm({ sessionId, admission, rental, discount, left, max, peo
       </div>
       <div className="row">
         <strong>Total {usd(total)}</strong>
-        <span className="small muted">{heads} of {left} tickets left{heads > 20 ? " · at most 20 per order" : ""}</span>
+        <span className="small muted">{left} tickets left · at most 20 per order</span>
       </div>
       <button className="rq-btn rq-btn--primary" type="submit" disabled={pending || heads < 1 || heads > Math.min(20, left)}>Pay {usd(total)}</button>
       <p className="small muted">This is a demo: no card is charged.</p>

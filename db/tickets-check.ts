@@ -183,6 +183,8 @@ async function rulesChecks() {
     ok("a manager overrides one session", (await T.setOverride(mgr, fut, { memberDiscountPct: 50 })) === "ok");
     const m1 = await T.buy({ sessionId: fut, counts: { ...none, members: [kid] }, buyerName: "", buyerEmail: "", viewerId: g });
     ok("a guardian buys for their member kid at the member price", m1.code === "ok" && (await order(m1.ticket!))?.total === 500, String(m1.ticket && (await order(m1.ticket))?.total));
+    ok("the same member can't get the member price twice for one session", (await T.buy({ sessionId: fut, counts: { ...none, members: [kid] }, buyerName: "", buyerEmail: "", viewerId: g })).code === "invalid");
+    ok("a NUL in the email is refused, not a crash", (await T.buy({ sessionId: fut, counts: { ...none, adults: 1 }, ...guest, buyerEmail: "a\u0000@b.co" })).code === "invalid");
     const eff = await T.effective(fut);
     ok("the override shows as overridden", eff?.memberDiscountPct === 50 && eff.overridden.discount && !eff.overridden.admission);
     ok("clearing the override falls back to the series", (await T.setOverride(mgr, fut, null)) === "ok" && (await T.effective(fut))?.memberDiscountPct === before.d);
@@ -213,6 +215,8 @@ async function rulesChecks() {
     ok("a non-seller can't sell at the door", (await T.doorSale(nobody, fut, { ...none, adults: 1 })).code === "notfound");
     const found = await T.memberLookup(staff, fut, tag.slice(0, 20));
     ok("member lookup finds members and says who isn't one", found.some((f) => f.id === kid && f.member) && found.some((f) => f.id === g && !f.member));
+    ok("a NUL in a desk search finds nobody, not a crash", (await T.memberLookup(staff, fut, "ab\u0000")).length === 0);
+    ok("a NUL in a walk-in name is refused, not a crash", (await T.doorSale(staff, fut, { ...none, adults: 1 }, "x\u0000y")).code === "invalid");
     ok("lookup needs two letters and a seller", (await T.memberLookup(staff, fut, "a")).length === 0 && (await T.memberLookup(nobody, fut, tag)).length === 0);
     ok("a member who already has a ticket isn't checked in twice", (await T.memberCheckIn(staff, fut, kid)).code === "invalid");
     const mc = await T.memberCheckIn(staff, fut, outsider);

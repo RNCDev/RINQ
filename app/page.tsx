@@ -5,7 +5,7 @@ import { sqlClient as sql } from "@/db/client";
 import { addDays, clock, colorOf, timeSpan, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, WEEKDAYS_LONG, weekdayOf, monthDay } from "@/lib/cal";
 import { DEMO_COOKIE, demoCredentials, demoGateOn, demoToken, safeNext, sameText } from "@/lib/demo-gate";
 import { teamWeek, type CalSession } from "@/lib/schedule";
-import { NEWS } from "@/lib/club";
+import { NEWS, nextPublicSkate } from "@/lib/club";
 import { clubOrgId, nextPublicSkateFromDb } from "@/lib/public-skating";
 import { EnterForm } from "./welcome/EnterForm";
 import { NewsTicker } from "./welcome/NewsTicker";
@@ -104,7 +104,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const r = await rinkPreview();
   const { today, minute } = nowLocal();
   const org = await clubOrgId();
-  const skate = org ? await nextPublicSkateFromDb(org, today, minute) : null;
+  const skate = inside && org ? await nextPublicSkateFromDb(org, today, minute) : nextPublicSkate(today, minute);
   const news = NEWS.slice(0, 5).map((n) => ({ slug: n.slug, title: n.title, tag: n.tag, when: monthDay(n.date) }));
 
   return (
