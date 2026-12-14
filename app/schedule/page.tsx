@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { addDays, colorOf, DIVISION_COLORS, hhmm, isValidYmd, mondayOf, monthDay, nowLocal, relativeDay, shortTitle, timeSpan, clock, weekdayOf, WEEKDAYS, weekRange, dayNum } from "@/lib/cal";
 import { kids as kidsOf, organizationName } from "@/lib/queries";
-import { mySessions, scheduledTeams, teamBlocks, teamWeek, type CalSession } from "@/lib/schedule";
+import { iceClosures, mySessions, scheduledTeams, teamBlocks, teamWeek, type CalClosure, type CalSession } from "@/lib/schedule";
 import { facilityCatchUpFor } from "@/lib/facility-data";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
@@ -36,11 +36,12 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const team = view === "team" ? (q.team ? pickedTeam ?? null : teams.find((t) => t.mine) ?? teams[0] ?? null) : null;
   const noIceTeam = view === "team" && !team;
 
-  const [sessions, blocks, upcoming, answers] = await Promise.all([
+  const [sessions, blocks, upcoming, answers, closures] = await Promise.all([
     view === "my" ? mySessions(me.id, me.organizationId, monday, 7) : noIceTeam ? Promise.resolve([] as CalSession[]) : teamWeek(me.organizationId, monday, view === "rink" ? null : team!.id),
     team ? teamBlocks(team.id) : Promise.resolve([]),
     view === "my" ? mySessions(me.id, me.organizationId, today, 8) : Promise.resolve([] as CalSession[]),
     view === "my" ? myAnswers(me.id, 7) : Promise.resolve([]),
+    iceClosures(me.organizationId, monday, 7),
   ]);
   const rsvpError = typeof q.rsvp === "string" && Object.hasOwn(RSVP_ERRORS, q.rsvp) ? RSVP_ERRORS[q.rsvp] : null;
 
@@ -151,6 +152,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                 <div key={d} className={`rq-lanes__day${d === today ? " rq-lanes__day--today" : ""}`}>
                   <div className="rq-label">{WEEKDAYS[weekdayOf(d)]}{d === today ? " · Today" : ""}</div>
                   <div className="week__date">{dayNum(d)}</div>
+                  {closures.filter((c) => c.day === d).map((c) => <ClosureNote key={c.id} c={c} />)}
                 </div>
               ))}
             </div>
@@ -198,6 +200,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                       <div className="week__date">{monthDay(d)}</div>
                     </div>
                     <div className="week__list">
+                      {closures.filter((c) => c.day === d).map((c) => <ClosureBlock key={c.id} c={c} />)}
                       {list.length === 0 && <span className="week__none">No ice</span>}
                       {list.map((s) => <Event key={s.id} s={s} today={today} nowMin={nowMin} label={view === "rink" ? shortTitle(s.title) : / league game$/.test(s.title) ? "League game" : / practice$/.test(s.title) ? "Practice" : shortTitle(s.title)} />)}
                     </div>
@@ -270,6 +273,24 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       </main>
     </>
   );
+}
+
+const closedSpan = (c: CalClosure) => (c.startMin === 0 && c.endMin === 1440 ? "all day" : timeSpan(c.startMin, c.endMin));
+
+/** A closure in the week grid: the ice is out of service for this stretch. */
+function ClosureBlock({ c }: { c: CalClosure }) {
+  return (
+    <article className="rq-event ev--closure">
+      <div className="rq-event__time">{closedSpan(c)}</div>
+      <div className="rq-event__title">{`${c.space} closed`}</div>
+      <div className="ev__meta">{c.reason}</div>
+    </article>
+  );
+}
+
+/** A closure under the day's heading in Your week. */
+function ClosureNote({ c }: { c: CalClosure }) {
+  return <div className="ev__meta ev__closed" title={c.reason}>{`${c.space} closed ${closedSpan(c)}`}</div>;
 }
 
 function Lane({ who, days, today, nowMin, sessions, note }: {

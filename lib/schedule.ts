@@ -143,3 +143,23 @@ export async function canSignUp(personId: string, sessionId: string) {
     ) as ok`;
   return r?.ok ?? false;
 }
+
+export type CalClosure = { id: string; day: string; startMin: number; endMin: number; space: string; reason: string };
+/** Closures of the ice over a span of local days, one block per day (clipped to it). Open-ended ones run to the end of the span. */
+export async function iceClosures(orgId: string, from: string, days: number) {
+  return sql<CalClosure[]>`
+    with o as (select timezone tz from organization where id = ${orgId}),
+    d as (select (${from}::date + i) as day from generate_series(0, ${days}::int - 1) i),
+    c as (
+      select c.id, sp.name as space, c.reason, c.starts_at, coalesce(c.ends_at, 'infinity'::timestamptz) as ends_at
+      from closure c join space sp on sp.id = c.space_id join space_type t on t.id = sp.space_type_id
+      where c.organization_id = ${orgId} and t.key in ('rink', 'half_rink'))
+    select c.id, to_char(d.day, 'YYYY-MM-DD') as day, c.space, c.reason,
+      case when c.starts_at <= (d.day::timestamp at time zone o.tz) then 0
+        else (extract(hour from c.starts_at at time zone o.tz) * 60 + extract(minute from c.starts_at at time zone o.tz))::int end as "startMin",
+      case when c.ends_at >= ((d.day + 1)::timestamp at time zone o.tz) then 1440
+        else (extract(hour from c.ends_at at time zone o.tz) * 60 + extract(minute from c.ends_at at time zone o.tz))::int end as "endMin"
+    from c cross join d cross join o
+    where c.starts_at < ((d.day + 1)::timestamp at time zone o.tz) and c.ends_at > (d.day::timestamp at time zone o.tz)
+    order by d.day, "startMin"`;
+}

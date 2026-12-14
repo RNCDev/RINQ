@@ -321,3 +321,6 @@ tr.is-past td { opacity: 0.5; }
   .fp-plan { transform: scale(.42) rotateX(58deg) rotateZ(-38deg); }
   .fp--edit .fp-plan { transform: scale(.42); }
 }
+/* A closure on the Calendar: the ice is out of service. */
+.ev--closure { background: repeating-linear-gradient(45deg, #fcd9d9, #fcd9d9 6px, #f6c4c4 6px, #f6c4c4 12px); border-left-color: #cf3f3f; }
+.ev__closed { color: #b42318; font-weight: 600; }
