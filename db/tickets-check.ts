@@ -54,11 +54,69 @@ async function schemaChecks() {
     === "changed tickets for “Friday night public skating” on Fri, Dec 18: member discount 100% → 50%");
 }
 
+/** Public skating is on the rink schedule, made idempotently, with closed days and room made on the main rink. */
+async function scheduleChecks() {
+  const PS = await import("../lib/public-skating");
+  const { publicDay } = await import("../lib/club");
+  const { addDays, nowLocal } = await import("../lib/cal");
+  const { SAMPLE_PLAN } = await import("./sample-schedule");
+  const [{ org, tz }] = await sql<{ org: string; tz: string }[]>`select id org, timezone tz from organization order by created_at limit 1`;
+  const count = async () => JSON.stringify(await sql`select (select count(*)::int from allocation where kind = 'public') a,
+    (select count(*)::int from scheduled_session s join allocation a on a.id = s.allocation_id where a.kind = 'public') s,
+    (select count(*)::int from ticket_series) t`);
+  await PS.ensurePublicSchedule(org);
+  const first = await count();
+  await PS.ensurePublicSchedule(org);
+  ok("making public skating twice changes nothing", (await count()) === first, `${first} vs ${await count()}`);
+
+  const pub = await sql<{ day: string; start: number; status: string; series: string }[]>`
+    select to_char(s.starts_at at time zone ${tz}, 'YYYY-MM-DD') as day,
+      (extract(hour from s.starts_at at time zone ${tz}) * 60 + extract(minute from s.starts_at at time zone ${tz}))::int as start,
+      s.status::text as status, ts.key as series
+    from scheduled_session s join allocation a on a.id = s.allocation_id join ticket_series ts on ts.id = a.ticket_series_id where a.kind = 'public'`;
+  const { today } = nowLocal();
+  let missing = 0, dup = 0;
+  for (let i = 0; i < 60; i++) {
+    const d = addDays(today, i);
+    for (const x of publicDay(d).filter((x) => x.kind === "skate")) {
+      const n = pub.filter((p) => p.day === d && p.start === x.startMin).length;
+      if (n === 0) missing++;
+      if (n > 1) dup++;
+    }
+  }
+  ok("every public skate in the next 60 days is on the schedule once", missing === 0 && dup === 0, `missing ${missing}, duplicated ${dup}`);
+  const on = (d: string, start: number) => pub.find((p) => p.day === d && p.start === start);
+  ok("Christmas and New Year's Day Friday nights are cancelled", on("2026-12-25", 1230)?.status === "cancelled" && on("2027-01-01", 1230)?.status === "cancelled");
+  ok("the Dec 31 holiday afternoon runs", on("2026-12-31", 750)?.status === "confirmed" && on("2026-12-31", 750)?.series === "holiday");
+  ok("Dec 26 has the holiday afternoon and no Saturday session", on("2026-12-26", 750)?.series === "holiday" && !on("2026-12-26", 765));
+  ok("Friday and Saturday sessions belong to their series", on("2026-12-18", 1230)?.series === "friday" && on("2026-12-19", 765)?.series === "saturday");
+
+  const [clash] = await sql<{ n: number }[]>`
+    select count(*)::int n from scheduled_session p join allocation pa on pa.id = p.allocation_id
+    join scheduled_session x on (x.space_id = p.space_id or x.space_id in (select id from space where parent_space_id = p.space_id)) and x.id <> p.id and x.starts_at < p.ends_at and x.ends_at > p.starts_at
+    join allocation xa on xa.id = x.allocation_id join allocation_plan xp on xp.id = xa.plan_id
+    where pa.kind = 'public' and p.status <> 'cancelled' and x.status <> 'cancelled' and xp.name = ${SAMPLE_PLAN}`;
+  ok("no sample session on the main rink overlaps public skating", clash.n === 0, String(clash.n));
+  const [moved] = await sql<{ n: number }[]>`select count(*)::int n from allocation a join allocation_plan p on p.id = a.plan_id
+    where p.name = ${SAMPLE_PLAN} and a.weekday = 6 and a.start_time = '12:00'`;
+  ok("the Saturday noon sample block moved", moved.n === 0, String(moved.n));
+  const series = await sql<{ key: string; a: number; r: number; d: number; c: number }[]>`
+    select key, admission_cents a, rental_cents r, member_discount_pct d, capacity c from ticket_series where organization_id = ${org} order by key`;
+  ok("the three series hold the defaults", JSON.stringify(series) === JSON.stringify([
+    { key: "friday", a: 1000, r: 400, d: 100, c: 200 }, { key: "holiday", a: 800, r: 400, d: 100, c: 200 }, { key: "saturday", a: 800, r: 400, d: 100, c: 200 }]), JSON.stringify(series));
+
+  const skates = await PS.publicSkates(org, today, 14);
+  ok("the Calendar's skates come from the schedule with prices and seats", skates.length > 0 && skates.every((x) => x.sessionId && (x.status === "cancelled" ? !x.price && x.note : x.price) && x.seatsLeft <= 200), JSON.stringify(skates[0]));
+  const next = await PS.nextPublicSkateFromDb(org, today, 0);
+  ok("the next public skate comes from the schedule", Boolean(next?.sessionId));
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const run = (s: string) => only.length === 0 || only.includes(s);
   if (run("schema")) await schemaChecks();
+  if (run("schedule")) await scheduleChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

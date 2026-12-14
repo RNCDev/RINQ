@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { addDays, isValidYmd, nowLocal, relativeDay, timeSpan } from "@/lib/cal";
-import { EVENTS, PARTY, publicDays, type PublicKind } from "@/lib/club";
+import { EVENTS, PARTY, publicDays, type PublicKind, type PublicSession } from "@/lib/club";
+import { clubOrgId, publicSkates, type PublicSkate } from "@/lib/public-skating";
 import { Facts, longDate, PubHead, shortDate } from "../bits";
 import { BookForm } from "./BookForm";
 
@@ -10,13 +11,20 @@ export const metadata: Metadata = { title: "Calendar" };
 
 const KIND_LABEL: Record<PublicKind, string> = { skate: "Public skating", lesson: "Lessons", hockey: "Learn to Play", event: "Event" };
 const DAYS = 14;
+const isCancelled = (s: PublicSession | PublicSkate) => "status" in s && s.status === "cancelled";
 
 export default async function Calendar({ searchParams }: { searchParams: Promise<{ start?: string; show?: string }> }) {
   const { start, show } = await searchParams;
   const { today, minute } = nowLocal();
   const from = isValidYmd(start) && start >= today ? start : today;
   const all = show === "all";
-  const days = publicDays(from, DAYS).map((d) => ({ ...d, sessions: all ? d.sessions : d.sessions.filter((s) => s.kind === "skate" || s.kind === "event") }));
+  const org = await clubOrgId();
+  const skates = org ? await publicSkates(org, from, DAYS) : [];
+  // Public skating comes from the rink schedule; lessons, Learn to Play and events from the website's list.
+  const days = publicDays(from, DAYS).map((d) => {
+    const merged = [...d.sessions.filter((s) => s.kind !== "skate"), ...skates.filter((s) => s.day === d.day)].sort((a, b) => a.startMin - b.startMin);
+    return { ...d, sessions: all ? merged : merged.filter((s) => s.kind === "skate" || s.kind === "event") };
+  });
   const q = (o: { start?: string; show?: boolean }) => {
     const p = new URLSearchParams();
     if (o.start && o.start !== today) p.set("start", o.start);
@@ -73,7 +81,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
                   <li key={s.id} className={`agenda__row agenda__row--${s.kind}${d.day === today && s.endMin <= minute ? " is-past" : ""}`}>
                     <span className="agenda__time">{timeSpan(s.startMin, s.endMin)}</span>
                     <span className="agenda__what"><strong>{s.title}</strong>{s.note && <span className="small muted">{s.note}</span>}</span>
-                    <span className="agenda__tag"><span className={`rq-badge ${s.kind === "skate" ? "rq-badge--ok" : s.kind === "event" ? "rq-badge--warn" : "rq-badge--info"}`}>{KIND_LABEL[s.kind]}</span>{s.price && <span className="small muted">{s.price}</span>}</span>
+                    <span className="agenda__tag">{isCancelled(s) ? <span className="rq-badge rq-badge--bad">Cancelled</span> : <span className={`rq-badge ${s.kind === "skate" ? "rq-badge--ok" : s.kind === "event" ? "rq-badge--warn" : "rq-badge--info"}`}>{KIND_LABEL[s.kind]}</span>}{s.price && <span className="small muted">{s.price}</span>}</span>
                   </li>
                 ))}
               </ul>

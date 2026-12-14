@@ -12,8 +12,11 @@
  *  - Mixed skates (shared ice) run Friday and Sunday at 9:45 pm. They stay tentative
  *    until they have a host and enough sign-ups.
  *  - Off-season groups (spring and summer) get no winter ice.
+ *  - Public skating (lib/public-skating.ts) is made too, and blocks that clash with it on
+ *    the main rink move later in the day.
  */
 import { assertDevDatabase, sqlClient as sql } from "./client";
+import { ensurePublicSchedule, makeRoom } from "../lib/public-skating";
 
 export const SAMPLE_PLAN = "Sample ice plan (generated)";
 
@@ -161,6 +164,9 @@ export async function generateSampleSchedule() {
     where a.plan_id = $1 and a.kind = 'shared' and s.status <> 'cancelled' and ${bucket("s.id::text || 'h'")} % 4 <> 0
     order by s.id, ${bucket("m.person_id::text || s.id::text || 'h'")}`, [plan.id]);
   await applyActivationRule(plan.id);
+  // Public skating is the club's real schedule: make it (once) and move sample blocks out of its way.
+  await ensurePublicSchedule(org.id);
+  await makeRoom(org.id);
 
   const [{ n }] = await sql<{ n: number }[]>`
     select count(*)::int as n from scheduled_session s join allocation a on a.id = s.allocation_id where a.plan_id = ${plan.id}`;
