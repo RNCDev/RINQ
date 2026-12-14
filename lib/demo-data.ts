@@ -10,7 +10,8 @@
  * It also undoes role edits made on Club › Roles (see resetRoles) and clears the change log,
  * replaces every message with a few from the "Club office" (see seedMessages), and puts the
  * forms back to version 1 with demo signatures for most players (see seedForms), and replaces
- * every RSVP answer and attendance mark with demo ones (see seedRsvp).
+ * every RSVP answer and attendance mark with demo ones (see seedRsvp), and puts ticket prices back
+ * and replaces every ticket order with anonymous demo sales (see seedTickets).
  *
  * Run by `pnpm db:demo` (db/demo-commerce.ts) and by "Reset the demo" on the log-in page.
  * Only rinq_dev, or a database named in RINQ_DEMO_DB_OK, may be loaded.
@@ -22,6 +23,8 @@ import { ensureDefaultRoles } from "./roles-defaults";
 import { myConversations } from "./messages";
 import { groupsHeldOn } from "./rbac";
 import { currentSeason, ensureForms } from "./forms";
+import { createHash, randomInt } from "node:crypto";
+import { ensurePublicSchedule, SERIES_DEFAULTS } from "./public-skating";
 
 const DEMO = " (demo)";
 
@@ -141,10 +144,18 @@ export async function loadDemo() {
     await tx`delete from form_version`;
     await tx`delete from form_document`;
     await seedRsvp(tx, ids);
+    await tx`delete from ticket_line`;
+    await tx`delete from ticket_order`;
+    await tx`delete from ticket_override`;
+    for (const [key, d] of Object.entries(SERIES_DEFAULTS)) {
+      await tx`update ticket_series set name = ${d.name}, admission_cents = ${d.admissionCents}, rental_cents = ${d.rentalCents},
+        member_discount_pct = ${d.memberDiscountPct}, capacity = ${d.capacity} where key = ${key}`;
+    }
   });
   for (const { id } of await sql<{ id: string }[]>`select id from organization`) await ensureDefaultRoles(id);
   await seedMessages(ids);
   await seedForms(ids);
+  await seedTickets();
 
   const [c] = await sql<{ o: number; e: number; ch: number }[]>`
     select (select count(*)::int from offering where details->>'demo' = 'true') o,
@@ -154,6 +165,61 @@ export async function loadDemo() {
 }
 
 type Tx = postgres.TransactionSql<Record<string, never>>;
+
+/**
+ * Anonymous demo sales on public skating, so the Front desk and the Calendar have something to show:
+ * - sessions starting in the next 14 days: online orders filling 20–60% of capacity, not yet used;
+ * - sessions that ended in the last 14 days: online and door orders, all checked in.
+ * Every order is "Demo guest", flagged demo, tied to nobody. Sizes come from a hash of
+ * (session, order number), so the counts are the same after every reset; codes are random.
+ */
+async function seedTickets() {
+  const ALPHABET = "ACDEFGHJKMNPQRTUVWXY34679";
+  const code = () => Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+  const byte = (s: string, i = 0) => createHash("md5").update(s).digest()[i];
+  for (const { id: org } of await sql<{ id: string }[]>`select id from organization`) {
+    await ensurePublicSchedule(org);
+    const sessions = await sql<{ id: string; cap: number; adm: number; rent: number; past: boolean; startsAt: Date }[]>`
+      select s.id, ts.capacity cap, ts.admission_cents adm, ts.rental_cents rent, s.ends_at <= now() as past, s.starts_at as "startsAt"
+      from scheduled_session s join allocation a on a.id = s.allocation_id join ticket_series ts on ts.id = a.ticket_series_id
+      where s.organization_id = ${org} and a.kind = 'public' and s.status <> 'cancelled'
+        and ((s.starts_at > now() and s.starts_at < now() + interval '14 days') or (s.ends_at <= now() and s.starts_at > now() - interval '14 days'))`;
+    const orders: object[] = [];
+    const lines: object[] = [];
+    for (const s of sessions) {
+      if (!s.past && s.startsAt <= new Date()) continue;
+      const target = Math.floor(s.cap * (20 + (byte(s.id) % 41)) / 100);
+      let sold = 0;
+      for (let i = 0; sold < target; i++) {
+        const h = (k: number) => byte(`${s.id}:${i}`, k);
+        const heads = Math.min(1 + (h(0) % 4), target - sold);
+        const under4 = heads > 1 && h(1) % 6 === 0 ? 1 : 0;
+        const adults = heads - under4;
+        const rentals = Math.min(adults, h(2) % 3);
+        const door = s.past && h(3) % 10 >= 7;
+        const c = code();
+        orders.push({ c, s: s.id, ch: door ? "door" : "online", st: s.past ? "checked_in" : "valid", t: adults * s.adm + rentals * s.rent, m: s.past ? 5 + (h(4) % 40) : null });
+        if (adults) lines.push({ c, k: "admission", q: adults, u: s.adm, a: adults * s.adm });
+        if (under4) lines.push({ c, k: "under4", q: under4, u: 0, a: 0 });
+        if (rentals) lines.push({ c, k: "rental", q: rentals, u: s.rent, a: rentals * s.rent });
+        sold += heads;
+      }
+    }
+    if (!orders.length) continue;
+    await sql.begin(async (tx) => {
+      await tx`insert into ticket_order (organization_id, session_id, code, buyer_name, channel, status, total_cents, checked_in_at, demo, created_at)
+        select ${org}, o.s, o.c, 'Demo guest', o.ch::ticket_channel, o.st::ticket_status, o.t,
+          case when o.m is not null then s.starts_at + make_interval(mins => o.m) end, true,
+          case when o.ch = 'door' then s.starts_at + make_interval(mins => coalesce(o.m, 0)) else least(now(), s.starts_at) - interval '2 days' end
+        from json_to_recordset(${JSON.stringify(orders)}::json) as o(c text, s uuid, ch text, st text, t int, m int)
+        join scheduled_session s on s.id = o.s`;
+      await tx`insert into ticket_line (organization_id, order_id, kind, quantity, unit_cents, discount_pct, amount_cents)
+        select ${org}, o.id, l.k::ticket_line_kind, l.q, l.u, 0, l.a
+        from json_to_recordset(${JSON.stringify(lines)}::json) as l(c text, k text, q int, u int, a int)
+        join ticket_order o on o.code = l.c`;
+    });
+  }
+}
 
 /**
  * Clears every answer and attendance mark (rows that exist only for them go; shared-skate sign-ups

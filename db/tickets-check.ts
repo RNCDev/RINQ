@@ -258,6 +258,59 @@ async function rulesChecks() {
   }
 }
 
+/** loadDemo() puts prices back, clears orders, and seeds anonymous demo sales that are the same after every reset. */
+async function resetChecks() {
+  const T = await import("../lib/tickets");
+  const { loadDemo } = await import("../lib/demo-data");
+  const { SERIES_DEFAULTS } = await import("../lib/public-skating");
+  const counts = async () => JSON.stringify(await sql`select (select count(*)::int from ticket_order) o, (select count(*)::int from ticket_line) l,
+    (select coalesce(sum(quantity), 0)::int from ticket_line) q, (select count(*)::int from ticket_override) ov,
+    (select string_agg(key || ':' || admission_cents || ':' || member_discount_pct || ':' || capacity, ',' order by key) from ticket_series) s`);
+  await loadDemo();
+  const series = await sql<{ key: string; a: number; r: number; d: number; c: number }[]>`select key, admission_cents a, rental_cents r, member_discount_pct d, capacity c from ticket_series`;
+  ok("series are back to their defaults", series.length >= 3 && series.every((x) => {
+    const d = SERIES_DEFAULTS[x.key as keyof typeof SERIES_DEFAULTS];
+    return d && d.admissionCents === x.a && d.rentalCents === x.r && d.memberDiscountPct === x.d && d.capacity === x.c;
+  }), JSON.stringify(series));
+  ok("no overrides", (await sql<{ n: number }[]>`select count(*)::int n from ticket_override`)[0].n === 0);
+
+  const upcoming = await sql<{ id: string; sold: number; cap: number }[]>`
+    select s.id, coalesce((select sum(l.quantity) from ticket_line l join ticket_order o on o.id = l.order_id
+        where o.session_id = s.id and o.status <> 'void' and l.kind in ('admission', 'member', 'under4')), 0)::int sold, ts.capacity cap
+    from scheduled_session s join allocation a on a.id = s.allocation_id join ticket_series ts on ts.id = a.ticket_series_id
+    where a.kind = 'public' and s.status = 'confirmed' and s.starts_at > now() and s.starts_at < now() + interval '14 days'`;
+  ok("every public session in the next 14 days has 20–60% sold", upcoming.length > 0 && upcoming.every((u) => u.sold >= u.cap * 0.2 && u.sold <= u.cap * 0.6 + 4), JSON.stringify(upcoming.map((u) => u.sold)));
+  const past = await sql<{ id: string; n: number; open: number }[]>`
+    select s.id, (select count(*)::int from ticket_order o where o.session_id = s.id) n,
+      (select count(*)::int from ticket_order o where o.session_id = s.id and o.status <> 'checked_in') open
+    from scheduled_session s join allocation a on a.id = s.allocation_id
+    where a.kind = 'public' and s.status <> 'cancelled' and s.ends_at <= now() and s.starts_at > now() - interval '14 days'`;
+  ok("each public session in the last 14 days has demo sales, all checked in", past.length > 0 && past.every((p) => p.n > 0 && p.open === 0), JSON.stringify(past));
+  const [who] = await sql<{ bad: number; people: number; channels: number; future_door: number }[]>`
+    select (select count(*)::int from ticket_order where not demo or buyer_name <> 'Demo guest' or buyer_email is not null) bad,
+      (select count(*)::int from ticket_order where buyer_person_id is not null or sold_by_person_id is not null or checked_in_by_person_id is not null)
+        + (select count(*)::int from ticket_line where person_id is not null or kind = 'member') people,
+      (select count(distinct channel)::int from ticket_order) channels,
+      (select count(*)::int from ticket_order o join scheduled_session s on s.id = o.session_id where o.channel = 'door' and s.starts_at > now()) future_door`;
+  ok("demo orders are anonymous Demo guest orders", who.bad === 0 && who.people === 0, JSON.stringify(who));
+  ok("online and door sales both appear, door only once a session has started", who.channels === 2 && who.future_door === 0, JSON.stringify(who));
+
+  const before = await counts();
+  await loadDemo();
+  ok("the seed is stable across resets", (await counts()) === before, `${before} vs ${await counts()}`);
+
+  // Change things, then reset.
+  const [{ admin }] = await sql<{ admin: string }[]>`select ra.person_id admin from role_assignment ra join role_type rt on rt.id = ra.role_type_id
+    where rt.key = 'club_admin' and ra.scope_group_id is null and (ra.ends_on is null or ra.ends_on >= current_date) limit 1`;
+  const next = upcoming[0].id;
+  await T.buy({ sessionId: next, counts: { adults: 1, under4: 0, rentals: 0, members: [] }, buyerName: "Reset Check", buyerEmail: "reset@example.com", viewerId: null });
+  await T.setSeries(admin, "friday", { admissionCents: 1500, rentalCents: 500, memberDiscountPct: 10, capacity: 300 });
+  await T.setOverride(admin, next, { capacity: 50 });
+  ok("changes were made", (await counts()) !== before);
+  await loadDemo();
+  ok("loadDemo resets tickets and prices", (await counts()) === before, `${before} vs ${await counts()}`);
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -265,6 +318,7 @@ async function main() {
   if (run("schema")) await schemaChecks();
   if (run("schedule")) await scheduleChecks();
   if (run("rules")) await rulesChecks();
+  if (run("reset")) await resetChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);
