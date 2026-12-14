@@ -47,3 +47,7 @@ export const conversationKind = pgEnum("conversation_kind", ["group", "office", 
 
 // Forms
 export const formKind = pgEnum("form_kind", ["waiver", "conduct", "medical", "photo"]);
+
+// RSVP and attendance (team sessions)
+export const rsvpAnswer = pgEnum("rsvp_answer", ["going", "maybe", "not_going"]);
+export const attendanceMark = pgEnum("attendance_mark", ["present", "absent", "excused"]);

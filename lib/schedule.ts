@@ -34,8 +34,9 @@ const columns = sql`
   (extract(hour from s.starts_at at time zone ${tz}) * 60 + extract(minute from s.starts_at at time zone ${tz}))::int as "startMin",
   (extract(hour from s.ends_at at time zone ${tz}) * 60 + extract(minute from s.ends_at at time zone ${tz}))::int as "endMin",
   s.ends_at < now() as past,
-  (select count(*)::int from session_participant p where p.session_id = s.id and p.role = 'participant' and p.status in ('signed_up', 'checked_in')) as signups,
-  (select count(*)::int from session_participant p where p.session_id = s.id and p.role = 'host' and p.status in ('signed_up', 'checked_in')) as hosts,
+  -- Sign-ups and hosts are a shared-skate idea; team sessions' rows hold RSVP answers instead.
+  (select count(*)::int from session_participant p where p.session_id = s.id and a.kind = 'shared' and p.role = 'participant' and p.status in ('signed_up', 'checked_in')) as signups,
+  (select count(*)::int from session_participant p where p.session_id = s.id and a.kind = 'shared' and p.role = 'host' and p.status in ('signed_up', 'checked_in')) as hosts,
   (select g.name from session_eligible_group e join person_group g on g.id = e.group_id where e.session_id = s.id order by g.name limit 1) as team,
   (select pg.name from session_eligible_group e join person_group g on g.id = e.group_id join person_group pg on pg.id = g.parent_group_id
     where e.session_id = s.id order by g.name limit 1) as division`;

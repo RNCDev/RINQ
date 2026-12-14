@@ -6,9 +6,9 @@
  * Plus who may attend (eligibility), who signed up or hosts (participants), and ice trades.
  */
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, pgTable, smallint, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, pgTable, smallint, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { at, createdAt, id } from "./_shared";
-import { allocationKind, participantRole, participantStatus, planStatus, sessionStatus, tradeStatus } from "./enums";
+import { allocationKind, attendanceMark, rsvpAnswer, participantRole, participantStatus, planStatus, sessionStatus, tradeStatus } from "./enums";
 import { space } from "./facility";
 import { entitlement } from "./commerce";
 import { externalOrg, person, personGroup } from "./people";
@@ -111,6 +111,18 @@ export const sessionParticipant = pgTable("session_participant", {
   /** The entitlement used to attend (season pass, punch card, registration, guest pass). */
   entitlementId: uuid().references(() => entitlement.id),
   checkedInAt: at(),
+  /** Team sessions: the family's answer (null = no reply), set by the person or a guardian until the start. */
+  rsvp: rsvpAnswer(),
+  rsvpNote: text(),
+  rsvpAt: at(),
+  rsvpByPersonId: uuid().references(() => person.id),
+  /** Team sessions: the coach's mark (null = not taken). Never changes the answer. */
+  attendance: attendanceMark(),
+  attendanceAt: at(),
+  attendanceByPersonId: uuid().references(() => person.id),
+  /** Each marks its own field as demo data; a real answer or a coach's save clears it. */
+  rsvpDemo: boolean().notNull().default(false),
+  attendanceDemo: boolean().notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex().on(t.sessionId, t.personId, t.role), index().on(t.personId)]);
 
