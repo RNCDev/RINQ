@@ -9,7 +9,8 @@
  *
  * It also undoes role edits made on Club › Roles (see resetRoles) and clears the change log,
  * replaces every message with a few from the "Club office" (see seedMessages), and puts the
- * forms back to version 1 with demo signatures for most players (see seedForms).
+ * forms back to version 1 with demo signatures for most players (see seedForms), and replaces
+ * every RSVP answer and attendance mark with demo ones (see seedRsvp).
  *
  * Run by `pnpm db:demo` (db/demo-commerce.ts) and by "Reset the demo" on the log-in page.
  * Only rinq_dev, or a database named in RINQ_DEMO_DB_OK, may be loaded.
@@ -139,6 +140,7 @@ export async function loadDemo() {
     await tx`delete from medical_record`;
     await tx`delete from form_version`;
     await tx`delete from form_document`;
+    await seedRsvp(tx, ids);
   });
   for (const { id } of await sql<{ id: string }[]>`select id from organization`) await ensureDefaultRoles(id);
   await seedMessages(ids);
@@ -152,6 +154,53 @@ export async function loadDemo() {
 }
 
 type Tx = postgres.TransactionSql<Record<string, never>>;
+
+/**
+ * Clears every answer and attendance mark (rows that exist only for them go; shared-skate sign-ups
+ * stay as the schedule seed made them), then seeds demo ones, picked by a hash of (person, session)
+ * so they're the same after every reset:
+ * - answers for about 70% of expected players on team sessions in the next 14 days, mostly Going,
+ *   no notes, none for the personas' households (so each persona has something to answer);
+ * - attendance for about 90% of team sessions that ended in the last 30 days, for every expected
+ *   player, so a taken session has no blanks.
+ */
+async function seedRsvp(tx: Tx, personIds: string[]) {
+  const team = tx`select s.id from scheduled_session s join allocation a on a.id = s.allocation_id where a.kind = 'program' and s.status <> 'cancelled'`;
+  await tx`delete from session_participant sp using scheduled_session s, allocation a
+    where s.id = sp.session_id and a.id = s.allocation_id and a.kind = 'program'
+      and sp.role = 'participant' and sp.checked_in_at is null and sp.entitlement_id is null`;
+  await tx`update session_participant set rsvp = null, rsvp_note = null, rsvp_at = null, rsvp_by_person_id = null, rsvp_demo = false,
+      attendance = null, attendance_at = null, attendance_by_person_id = null, attendance_demo = false
+    where rsvp is not null or rsvp_note is not null or attendance is not null or rsvp_demo or attendance_demo`;
+  const pairs = (when: postgres.PendingQuery<postgres.Row[]>) => tx`
+    select distinct s.id sid, s.organization_id org, s.starts_at, s.ends_at, gm.person_id pid,
+      get_byte(decode(md5(s.id::text || gm.person_id::text), 'hex'), 0) b0,
+      get_byte(decode(md5(s.id::text || gm.person_id::text), 'hex'), 1) b1,
+      get_byte(decode(md5(s.id::text), 'hex'), 0) sb
+    from scheduled_session s join session_eligible_group e on e.session_id = s.id
+    join group_member gm on gm.group_id = e.group_id and (gm.ends_on is null or gm.ends_on >= current_date)
+    where s.id in (${team}) and ${when}`;
+  await tx`
+    with family as (
+      select unnest(${personIds}::uuid[]) id
+      union select minor_person_id from guardianship where guardian_person_id = any(${personIds}::uuid[])
+      union select hm2.person_id from household_member hm join household_member hm2 on hm2.household_id = hm.household_id where hm.person_id = any(${personIds}::uuid[])
+    ), p as (${pairs(tx`s.starts_at > now() and s.starts_at < now() + interval '14 days'`)})
+    insert into session_participant (organization_id, session_id, person_id, role, status, rsvp, rsvp_at, rsvp_demo)
+    select org, sid, pid, 'participant', 'signed_up',
+      (case when b1 < 205 then 'going' when b1 < 230 then 'maybe' else 'not_going' end)::rsvp_answer,
+      now() - make_interval(hours => 1 + b1 % 72), true
+    from p where b0 < 179 and pid not in (select id from family where id is not null)
+    on conflict (session_id, person_id, role) do update set rsvp = excluded.rsvp, rsvp_at = excluded.rsvp_at, rsvp_demo = true`;
+  await tx`
+    with p as (${pairs(tx`s.ends_at <= now() and s.starts_at > now() - interval '30 days'`)})
+    insert into session_participant (organization_id, session_id, person_id, role, status, attendance, attendance_at, attendance_demo)
+    select org, sid, pid, 'participant', 'signed_up',
+      (case when b1 < 225 then 'present' when b1 < 243 then 'absent' else 'excused' end)::attendance_mark,
+      least(now(), ends_at + interval '1 hour'), true
+    from p where sb < 230
+    on conflict (session_id, person_id, role) do update set attendance = excluded.attendance, attendance_at = excluded.attendance_at, attendance_demo = true`;
+}
 
 /**
  * Undo what board members changed on Club › Roles, using the change log (audit_event) itself:

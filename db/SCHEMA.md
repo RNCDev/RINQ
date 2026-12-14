@@ -64,6 +64,8 @@ erDiagram
   scheduled_session ||--o{ session_participant : "session_id"
   person ||--o{ session_participant : "person_id"
   entitlement |o--o{ session_participant : "entitlement_id"
+  person |o--o{ session_participant : "rsvp_by_person_id"
+  person |o--o{ session_participant : "attendance_by_person_id"
   offering ||--o{ entitlement : "offering_id"
   person |o--o{ entitlement : "holder_person_id"
   household |o--o{ entitlement : "holder_household_id"
@@ -261,6 +263,8 @@ erDiagram
   person |o--o{ ice_trade : "decided_by_person_id"
   person_group ||--o{ session_eligible_group : "group_id"
   person ||--o{ session_participant : "person_id"
+  person |o--o{ session_participant : "rsvp_by_person_id"
+  person |o--o{ session_participant : "attendance_by_person_id"
   person |o--o{ entitlement : "holder_person_id"
   household |o--o{ entitlement : "holder_household_id"
   external_org |o--o{ entitlement : "holder_external_org_id"
@@ -432,6 +436,15 @@ erDiagram
     participant_status status
     uuid entitlement_id FK "nullable"
     timestamptz checked_in_at "nullable"
+    rsvp_answer rsvp "nullable"
+    text rsvp_note "nullable"
+    timestamptz rsvp_at "nullable"
+    uuid rsvp_by_person_id FK "nullable"
+    attendance_mark attendance "nullable"
+    timestamptz attendance_at "nullable"
+    uuid attendance_by_person_id FK "nullable"
+    boolean rsvp_demo
+    boolean attendance_demo
   }
   allocation_plan ||--o{ allocation : "plan_id"
   space ||--o{ allocation : "space_id"
@@ -452,6 +465,8 @@ erDiagram
   scheduled_session ||--o{ session_participant : "session_id"
   person ||--o{ session_participant : "person_id"
   entitlement |o--o{ session_participant : "entitlement_id"
+  person |o--o{ session_participant : "rsvp_by_person_id"
+  person |o--o{ session_participant : "attendance_by_person_id"
 ```
 
 Constraints:
@@ -762,6 +777,7 @@ State machines only. Configurable vocabularies (role types, space types, sports)
 | `account_policy` | pay_now, prepaid, credit |
 | `account_standing` | good, reminded, charging_blocked, closed |
 | `allocation_kind` | program, shared, contract, public, closure, maintenance |
+| `attendance_mark` | present, absent, excused |
 | `charge_status` | pending, posted, voided |
 | `contact_kind` | email, phone |
 | `conversation_kind` | group, office, club |
@@ -781,5 +797,6 @@ State machines only. Configurable vocabularies (role types, space types, sports)
 | `payment_status` | pending, succeeded, failed, refunded |
 | `plan_status` | draft, under_review, approved, published, archived |
 | `policy_kind` | access, capacity, guest, pricing, account, eligibility, activation, allocation, compliance, communication |
+| `rsvp_answer` | going, maybe, not_going |
 | `session_status` | tentative, confirmed, cancelled, completed |
 | `trade_status` | offered, accepted, declined, in_mediation, resolved, withdrawn |

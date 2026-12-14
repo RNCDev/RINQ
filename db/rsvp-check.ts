@@ -4,6 +4,7 @@
  * the demo reset. Runs against rinq_dev only; each section cleans up what it creates.
  *   pnpm db:rsvp:check [schema] [rules] [describe] [reset]
  */
+import type postgres from "postgres";
 import { sqlClient as sql, assertDevDatabase } from "./client";
 
 let failed = 0;
@@ -193,6 +194,72 @@ async function describeChecks() {
     === "took attendance for “18U AA practice” on Sat, Dec 13 (15 present, 2 absent, 1 excused)");
 }
 
+/** loadDemo() seeds demo answers and attendance, never for the personas' households, and resets to that state. */
+async function resetChecks() {
+  const R = await import("../lib/rsvp");
+  const { loadDemo } = await import("../lib/demo-data");
+  const { listPersonas } = await import("../lib/personas");
+  const ids = (await listPersonas()).personas.map((p) => p.personId).filter((x): x is string => Boolean(x));
+  const family = sql`select unnest(${ids}::uuid[]) union select minor_person_id from guardianship where guardian_person_id = any(${ids}::uuid[])
+    union select hm2.person_id from household_member hm join household_member hm2 on hm2.household_id = hm.household_id where hm.person_id = any(${ids}::uuid[])`;
+  const team = sql`select s.id from scheduled_session s join allocation a on a.id = s.allocation_id where a.kind = 'program' and s.status <> 'cancelled'`;
+  const pairs = (when: postgres.PendingQuery<postgres.Row[]>) => sql`select distinct s.id sid, gm.person_id pid from scheduled_session s
+    join session_eligible_group e on e.session_id = s.id join group_member gm on gm.group_id = e.group_id and (gm.ends_on is null or gm.ends_on >= current_date)
+    where s.id in (${team}) and ${when}`;
+  const shared = async () => JSON.stringify(await sql`select sp.session_id, sp.person_id, sp.status, sp.entitlement_id, sp.checked_in_at from session_participant sp
+    join scheduled_session s on s.id = sp.session_id join allocation a on a.id = s.allocation_id where a.kind = 'shared' order by 1, 2`);
+  const counts = async () => JSON.stringify(await sql`select (select count(*)::int from session_participant where rsvp is not null) r,
+    (select count(*)::int from session_participant where attendance is not null) a, (select count(*)::int from session_participant) n,
+    (select count(*)::int from session_participant where rsvp_demo) rd, (select count(*)::int from session_participant where attendance_demo) ad`);
+  const sharedBefore = await shared();
+  await loadDemo();
+  ok("shared-skate rows are unchanged", (await shared()) === sharedBefore);
+
+  const [ans] = await sql<{ n: number; demo: number; notes: number; kinds: number }[]>`
+    with p as (${pairs(sql`s.starts_at > now() and s.starts_at < now() + interval '14 days'`)}),
+      f as (select * from p where pid not in (select x from (${family}) t(x) where x is not null))
+    select (select count(*)::int from f) n,
+      (select count(*)::int from f join session_participant sp on sp.session_id = f.sid and sp.person_id = f.pid and sp.role = 'participant' and sp.rsvp is not null and sp.rsvp_demo) demo,
+      (select count(*)::int from session_participant where rsvp_note is not null) notes,
+      (select count(distinct rsvp)::int from session_participant where rsvp_demo) kinds`;
+  const pa = ans.demo / Math.max(1, ans.n);
+  ok("about 70% of expected players answer team sessions in the next 14 days", ans.n > 0 && pa >= 0.6 && pa <= 0.8, `${ans.demo}/${ans.n}`);
+  ok("demo answers have no notes and use all three answers", ans.notes === 0 && ans.kinds === 3, JSON.stringify(ans));
+  const [fam] = await sql<{ n: number }[]>`select count(*)::int n from session_participant where rsvp is not null and person_id in (${family})`;
+  ok("the personas' households have no demo answers", fam.n === 0, String(fam.n));
+  const [other] = await sql<{ n: number }[]>`select count(*)::int n from session_participant sp join scheduled_session s on s.id = sp.session_id
+    where (sp.rsvp is not null and not (s.id in (${team}) and s.starts_at > now() and s.starts_at < now() + interval '14 days'))
+      or (sp.attendance is not null and not (s.id in (${team}) and s.ends_at <= now() and s.starts_at > now() - interval '30 days'))`;
+  ok("nothing is seeded outside the two windows or on shared skates", other.n === 0, String(other.n));
+
+  const [att] = await sql<{ sessions: number; taken: number; partial: number; demo: number; kinds: number }[]>`
+    with p as (${pairs(sql`s.ends_at <= now() and s.starts_at > now() - interval '30 days'`)}),
+      m as (select p.sid, count(*) n, count(sp.attendance) filter (where sp.attendance_demo) marked from p
+        left join session_participant sp on sp.session_id = p.sid and sp.person_id = p.pid and sp.role = 'participant' group by p.sid)
+    select (select count(*)::int from m) sessions, (select count(*)::int from m where marked = n) taken,
+      (select count(*)::int from m where marked > 0 and marked < n) partial,
+      (select count(*)::int from session_participant where attendance_demo) demo,
+      (select count(distinct attendance)::int from session_participant where attendance_demo) kinds`;
+  const pt = att.taken / Math.max(1, att.sessions);
+  ok("about 90% of past team sessions in the last 30 days are taken, with no blanks", att.sessions > 0 && pt >= 0.8 && pt <= 0.97 && att.partial === 0, JSON.stringify(att));
+  ok("demo attendance uses all three marks", att.kinds === 3, String(att.kinds));
+
+  const before = await counts();
+  await loadDemo();
+  ok("the seed is stable across resets", (await counts()) === before);
+
+  // Change things, then reset.
+  const [kid] = await sql<{ g: string; k: string; s: string }[]>`select g.guardian_person_id g, g.minor_person_id k, s.id s from guardianship g
+    join group_member gm on gm.person_id = g.minor_person_id and (gm.ends_on is null or gm.ends_on >= current_date)
+    join session_eligible_group e on e.group_id = gm.group_id join scheduled_session s on s.id = e.session_id
+    where g.guardian_person_id = any(${ids}::uuid[]) and g.ended_at is null and s.id in (${team}) and s.starts_at > now() order by s.starts_at limit 1`;
+  if (kid) ok("a persona answers", (await R.answer(kid.g, kid.s, kid.k, "maybe", "Reset check")) === "ok");
+  ok("changes were made", (await counts()) !== before);
+  await loadDemo();
+  ok("loadDemo resets answers and attendance", (await counts()) === before, `${before} vs ${await counts()}`);
+  ok("shared-skate rows are still unchanged", (await shared()) === sharedBefore);
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -200,6 +267,7 @@ async function main() {
   if (run("schema")) await schemaChecks();
   if (run("rules")) await rulesChecks();
   if (run("describe")) await describeChecks();
+  if (run("reset")) await resetChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);
