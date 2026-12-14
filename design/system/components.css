@@ -40,7 +40,7 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-card--locked { background: var(--surface-sunken); border: 1px dashed var(--line-strong); color: var(--ink-muted); }
 .rq-kv { display: flex; justify-content: space-between; gap: var(--space-3); }
 .rq-kv > span:first-child { color: var(--ink-muted); }
-.rq-kv > :last-child { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.rq-kv > :last-child { font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
 .rq-kv--warn > :last-child { color: var(--warn-ink); }
 .rq-kv--bad > :last-child { color: var(--bad-ink); }
 
@@ -74,6 +74,7 @@ body { margin: 0; background: var(--surface-page); color: var(--ink); font-famil
 .rq-table tbody tr:last-child > * { border-bottom: 0; }
 .rq-table tbody tr:hover > * { background: var(--surface-sunken); }
 .rq-table .rq-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.rq-table thead th.rq-num { font-family: var(--font-sans); }
 .rq-table__sub { display: block; font-size: 13px; line-height: 20px; color: var(--ink-muted); }
 
 /* Tabs */

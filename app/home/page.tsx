@@ -1,18 +1,19 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { catchUpFor } from "@/lib/billing-data";
-import { addDays, clock, colorOf, monthDay, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, timeSpan } from "@/lib/cal";
+import { addDays, clock, colorOf, dayNum, monthDay, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, timeSpan, weekdayOf, WEEKDAYS, WEEKDAYS_LONG } from "@/lib/cal";
 import { catalog } from "@/lib/commerce";
 import { myConversations } from "@/lib/messages";
 import { tryThis } from "@/lib/nav";
 import { can } from "@/lib/rbac";
 import { accounts, clubStats, myRoles, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
-import { mySessions, scheduledTeams, teamWeek } from "@/lib/schedule";
+import { iceClosures, mySessions, scheduledTeams, teamWeek } from "@/lib/schedule";
 import { facilityCatchUpFor } from "@/lib/facility-data";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
 import { toggleSignup } from "../schedule/actions";
-import { Avatar, countdown, Icon, Insight, PageHead, usd } from "../ui";
+import { Avatar, countdown, PageHead, usd } from "../ui";
+import { DayTimeline, type TimelineBlock, type TimelineLane } from "../DayTimeline";
 import { myForms, owing } from "@/lib/forms";
 import { myAnswers } from "@/lib/rsvp";
 import { AnswerForm, ANSWER_TEXT } from "../schedule/Answers";
@@ -45,19 +46,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const teamLink = (id: string, name: string) => hasIce.has(id)
     ? <Link href={`/schedule?view=team&team=${id}`}>{name}</Link>
     : <span>{name} <span className="small muted">· no ice this season</span></span>;
-  const [stats, noGuardian, rinkWeek, programs] = await Promise.all([
+  const [stats, noGuardian, rinkWeek, programs, closuresToday] = await Promise.all([
     clubView ? clubStats(me.organizationId) : null,
     clubView ? minorsWithoutGuardian(me.organizationId) : 0,
     clubView ? teamWeek(me.organizationId, mondayOf(today), null) : [],
     family.length ? catalog(me.organizationId, me.id) : [],
+    clubView ? iceClosures(me.organizationId, today, 1) : [],
   ]);
   const rinkToday = rinkWeek.filter((s) => s.day === today && s.status !== "cancelled");
   const balance = accts.reduce((n, a) => n + a.balanceCents, 0);
   // A program closing within a week that nobody in the household is in yet.
   const closing = programs.find((p) => p.kind === "program_registration" && p.closes && p.closes >= today && p.closes <= addDays(today, 7)
     && !p.registered.length && (p.capacity === null || p.taken < p.capacity));
-  const hint = tryThis({ admin, staff: clubView, hasKids: family.length > 0, manages: managed.length > 0 });
 
+  const hint = tryThis({ admin, staff: clubView, hasKids: family.length > 0, manages: managed.length > 0 });
   const first = me.preferredName ?? me.firstName;
   const kidName = new Map(family.map((k) => [k.id, k.firstName]));
   const kidColor = new Map(family.map((k) => [k.id, colorOf(k.division)]));
@@ -74,140 +76,178 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const isNew = welcome === "1" || (!teams.length && !family.length && !managed.length && !roles.length);
   const others = household.filter((p) => p.id !== me.id);
 
-  // Most urgent first: what is cancelled without you, answers your coach needs, forms, then money and news.
-  const todos: ReactNode[] = [
-    isNew && (
-      <Insight key="new" tone="info" icon="spark" eyebrow="Welcome to RINQ" title="Your account is set up"
-        text="When a coach or the front desk adds you or your kids to a roster, your ice shows up here and on your schedule." />
-    ),
-    atRisk && (
-      <Insight key="host" tone="bad" icon="alert"
-        eyebrow={`${relativeDay(atRisk.day, today)} ${clock(atRisk.startMin)} · needs a host`}
-        title={`${shortTitle(atRisk.title)} has no host`}
-        text={`${atRisk.signups} signed up. It is cancelled unless someone hosts.`}
-        action={
-          <form action={toggleSignup}>
-            <input type="hidden" name="sessionId" value={atRisk.id} />
-            <input type="hidden" name="role" value="host" />
-            <button className="rq-btn rq-btn--sm rq-btn--primary" type="submit">I&apos;ll host</button>
-          </form>
-        } />
-    ),
-    ask && (
-      <Insight key="ask" tone="info" icon="users" eyebrow={`${relativeDay(ask.s.day, today)} · ${clock(ask.s.startMin)}`}
-        title={`Are you coming? ${ask.p!.id === me.id ? "You" : ask.p!.name.split(" ")[0]}, ${shortTitle(ask.s.title)}`}
-        text={`${ask.s.space}. Your coach sees the answer${ask.s.people.length > 1 ? `; ${ask.s.people.filter((x) => x.answer).map((x) => `${x.name.split(" ")[0]}: ${ANSWER_TEXT[x.answer!]}`).join(", ") || "nobody else has answered yet"}` : ""}.`}
-        action={<AnswerForm sessionId={ask.s.id} personId={ask.p!.id} current={null} note={null} back="/home" compact />} />
-    ),
+  // Each to-do carries the date it is due by, when it has one. Dated ones come first, soonest first; the rest keep this order (most urgent first).
+  type Todo = { key: string; tone: "info" | "warn" | "bad"; due?: string; title: ReactNode; text?: ReactNode; action?: ReactNode };
+  const todoList: (Todo | false | undefined | null | 0)[] = [
+    isNew && { key: "new", tone: "info", title: "Your account is set up",
+      text: "When a coach or the front desk adds you or your kids to a roster, your ice shows up here and on your schedule." },
+    atRisk && { key: "host", tone: "bad", due: atRisk.day, title: `${shortTitle(atRisk.title)} has no host`,
+      text: `${clock(atRisk.startMin)} · ${atRisk.signups} signed up. It is cancelled unless someone hosts.`,
+      action: (
+        <form action={toggleSignup}>
+          <input type="hidden" name="sessionId" value={atRisk.id} />
+          <input type="hidden" name="role" value="host" />
+          <button className="rq-btn rq-btn--sm rq-btn--primary" type="submit">I&apos;ll host</button>
+        </form>
+      ) },
+    ask && { key: "ask", tone: "info", due: ask.s.day,
+      title: `Are you coming? ${ask.p!.id === me.id ? "You" : ask.p!.name.split(" ")[0]}, ${shortTitle(ask.s.title)}`,
+      text: `${clock(ask.s.startMin)} · ${ask.s.space}. Your coach sees the answer${ask.s.people.length > 1 ? `; ${ask.s.people.filter((x) => x.answer).map((x) => `${x.name.split(" ")[0]}: ${ANSWER_TEXT[x.answer!]}`).join(", ") || "nobody else has answered yet"}` : ""}.`,
+      action: <AnswerForm sessionId={ask.s.id} personId={ask.p!.id} current={null} note={null} back="/home" compact /> },
     owesForms.length > 0 && (() => {
       const p = owesForms.find((x) => x.id !== me.id) ?? owesForms[0];
       const who = p.name.split(" ")[0];
-      const title = p.id === me.id ? `Your forms for ${forms.season!.name}` : p.status === "waiver" ? `Sign the waiver for ${who}` : `Forms for ${who}`;
-      return (
-        <Insight key="forms" tone="warn" icon="shield" eyebrow="Forms" title={title}
-          text={`${owesForms.map((x) => `${x.id === me.id ? "You" : x.name.split(" ")[0]}: ${STATUS[x.status].text.toLowerCase()}`).join(" · ")}. Registering isn't blocked.`}
-          action={<Link className="rq-btn rq-btn--sm" href="/account/forms">Open forms</Link>} />
-      );
+      return { key: "forms", tone: "warn" as const,
+        title: p.id === me.id ? `Your forms for ${forms.season!.name}` : p.status === "waiver" ? `Sign the waiver for ${who}` : `Forms for ${who}`,
+        text: `${owesForms.map((x) => `${x.id === me.id ? "You" : x.name.split(" ")[0]}: ${STATUS[x.status].text.toLowerCase()}`).join(" · ")}. Registering isn't blocked.`,
+        action: <Link className="rq-btn rq-btn--sm" href="/account/forms">Open forms</Link> };
     })(),
-    teamOwing.length > 0 && (
-      <Insight key="team-forms" tone="warn" icon="shield" eyebrow="Your team"
-        title={`${teamOwing[0].owe} ${teamOwing[0].owe === 1 ? "player" : "players"} on ${teamOwing[0].team} still owe forms`}
-        text="Waiver, code of conduct or medical review. Their families see it on Home."
-        action={<Link className="rq-btn rq-btn--sm" href={`/teams?team=${teamOwing[0].teamId}`}>See the roster</Link>} />
-    ),
-    closing && (
-      <Insight key="closing" tone="warn" icon="clock" eyebrow={`Registration closes ${monthDay(closing.closes!)}`} title={`${closing.name} is closing soon`}
-        text={`${closing.capacity === null ? "Open" : `${closing.capacity - closing.taken} ${closing.capacity - closing.taken === 1 ? "spot" : "spots"} left`} · ${usd(closing.priceCents)}`}
-        action={<Link className="rq-btn rq-btn--sm" href="/register">Register</Link>} />
-    ),
-    balance > 0 && (
-      <Insight key="balance" tone="warn" icon="alert" eyebrow={`House account${standing ? ` · ${standingText[standing] ?? standing}` : ""}`} title={`Balance due: ${usd(balance)}`}
-        text="Snack bar, pro shop and program fees since your last payment (made up for the demo)."
-        action={<Link className="rq-btn rq-btn--sm" href="/account">See account</Link>} />
-    ),
-    officeReply && (
-      <Insight key="office" tone="info" icon="chat" eyebrow="Messages" title="The club office wrote to you"
-        text={<span className="todos__clip">{officeReply.last ?? ""}</span>} action={<Link className="rq-btn rq-btn--sm" href={`/messages/${officeReply.id}`}>Read it</Link>} />
-    ),
-    noGuardian > 0 && (
-      <Insight key="guardians" tone="warn" icon="shield" eyebrow="Rosters"
-        title={`${noGuardian} ${noGuardian === 1 ? "minor has" : "minors have"} no guardian on file`}
-        text="Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out."
-        action={<Link className="rq-btn rq-btn--sm" href="/club">Open Club</Link>} />
-    ),
-  ].filter(Boolean);
+    teamOwing.length > 0 && { key: "team-forms", tone: "warn",
+      title: `${teamOwing[0].owe} ${teamOwing[0].owe === 1 ? "player" : "players"} on ${teamOwing[0].team} still owe forms`,
+      text: "Waiver, code of conduct or medical review. Their families see it on Home.",
+      action: <Link className="rq-btn rq-btn--sm" href={`/teams?team=${teamOwing[0].teamId}`}>See the roster</Link> },
+    closing && { key: "closing", tone: "warn", due: closing.closes!, title: `${closing.name} registration closes`,
+      text: `${closing.capacity === null ? "Open" : `${closing.capacity - closing.taken} ${closing.capacity - closing.taken === 1 ? "spot" : "spots"} left`} · ${usd(closing.priceCents)}`,
+      action: <Link className="rq-btn rq-btn--sm" href="/register">Register</Link> },
+    balance > 0 && { key: "balance", tone: "warn", title: `Balance due: ${usd(balance)}`,
+      text: `House account${standing ? `, ${(standingText[standing] ?? standing).toLowerCase()}` : ""}. Snack bar, pro shop and program fees since your last payment (made up for the demo).`,
+      action: <Link className="rq-btn rq-btn--sm" href="/account">See account</Link> },
+    officeReply && { key: "office", tone: "info", title: "The club office wrote to you",
+      text: <span className="todos__clip">{officeReply.last ?? ""}</span>, action: <Link className="rq-btn rq-btn--sm" href={`/messages/${officeReply.id}`}>Read it</Link> },
+    noGuardian > 0 && { key: "guardians", tone: "warn", title: `${noGuardian} ${noGuardian === 1 ? "minor has" : "minors have"} no guardian on file`,
+      text: "Under-18 players on a roster with no parent or guardian linked. Add one before the next waiver or message goes out.",
+      action: <Link className="rq-btn rq-btn--sm" href="/club">Open Club</Link> },
+  ];
+  const todos = (todoList.filter(Boolean) as Todo[]).map((t, i) => ({ ...t, i }))
+    .sort((x, y) => (x.due && y.due ? x.due.localeCompare(y.due) : x.due ? -1 : y.due ? 1 : x.i - y.i));
+
+  // Today on the clock: a lane for you and each kid with ice today; staff also see the sheet, half by half.
+  const { minute } = nowLocal();
+  const todays = week.filter((s) => s.day === today && s.status !== "cancelled");
+  const blockOf = (s: (typeof week)[number], strong: boolean): TimelineBlock => ({
+    id: s.id, start: s.startMin, end: s.endMin, title: shortTitle(s.title), tone: strong ? colorOf(s.division) : "muted", strong,
+    sub: [sheetPart(s.space) === "full" ? s.space : `${sheetPart(s.space) === "east" ? "East" : "West"} half`, s.locker].filter(Boolean).join(" · "),
+    tentative: s.status === "tentative", href: "/schedule",
+  });
+  const personLanes: TimelineLane[] = [
+    ...(todays.some((s) => s.why.some((w) => w === "you" || w === "manage")) || !family.length
+      ? [{ key: "me", label: "You", blocks: todays.filter((s) => s.why.some((w) => w === "you" || w === "manage")).map((s) => blockOf(s, true)),
+          sub: todays.some((s) => s.why.includes("manage") && !s.why.includes("you")) ? "managing" : undefined, empty: "Nothing for you today" }]
+      : []),
+    ...family.map((k) => ({ key: k.id, label: k.firstName, sub: k.teams ?? undefined,
+      blocks: todays.filter((s) => s.why.includes(k.id)).map((s) => blockOf(s, true)), empty: "Nothing today" })),
+  ];
+  const closed = clubView ? closuresToday : [];
+  const rinkLanes: TimelineLane[] = clubView ? (["east", "west"] as const).map((half) => ({
+    key: half, label: `${half === "east" ? "East" : "West"} half`,
+    blocks: [
+      ...rinkToday.filter((s) => sheetPart(s.space) !== (half === "east" ? "west" : "east")).map((s) => ({ ...blockOf(s, false), tone: colorOf(s.division), href: "/schedule?view=rink" })),
+      ...closed.filter((c) => sheetPart(c.space) !== (half === "east" ? "west" : "east"))
+        .map((c) => ({ id: `${c.id}-${half}`, start: c.startMin, end: c.endMin, title: "Closed", sub: c.reason, tone: "muted", closed: true })),
+    ],
+  })) : [];
+  const lanes = [...(personLanes.some((l) => l.blocks.length) ? personLanes : []), ...rinkLanes];
+  const headline = next && next.day === today
+    ? `${whoFor(next.why) ?? (next.why.includes("you") ? "You" : shortTitle(next.title))} ${whoFor(next.why)?.includes(" and ") || (!whoFor(next.why) && next.why.includes("you")) ? "are" : "is"} on the ice ${countdown(new Date(next.startsAt).getTime() - now) || "today"}`
+    : `Hi, ${first}`;
+
+  // The week, one row per person, one column per day.
+  const days = Array.from({ length: 7 }, (_, i) => addDays(mondayOf(today), i));
+  const weekRows = [
+    { key: "me", name: "You", test: (s: (typeof week)[number]) => s.why.some((w) => w === "you" || w === "manage") },
+    ...family.map((k) => ({ key: k.id, name: k.firstName, test: (s: (typeof week)[number]) => s.why.includes(k.id) })),
+  ].filter((r) => week.some(r.test));
 
   return (
     <>
       <AppBar who={me} current="home" />
       <main className="page">
         <PageHead
-          eyebrow={org}
-          title={`Hi, ${first}`}
+          eyebrow={`${WEEKDAYS_LONG[weekdayOf(today)]}, ${monthDay(today)} · ${clock(minute)}`}
+          title={headline}
           sub={liveWeek.length
             ? `This week: ${liveWeek.length} ${liveWeek.length === 1 ? "session" : "sessions"} across ${people.size} ${people.size === 1 ? "person" : "people"}.`
             : "Nothing on the ice for you this week."}
         >
-          {others.length > 0 && (
+          {nextAsk && next!.day === today ? (
+            <div className="homeask">
+              {nextAsk.people.map((p) => (
+                <div key={p.id} className="homeask__row">
+                  <span className="homeask__who">{p.id === me.id ? "You" : p.name.split(" ")[0]} coming?</span>
+                  <AnswerForm sessionId={nextAsk.id} personId={p.id} current={p.answer} note={p.note} back="/home" compact />
+                </div>
+              ))}
+            </div>
+          ) : others.length > 0 ? (
             <span className="rq-avatars" role="img" aria-label={`Your household: ${household.map((p) => p.firstName).join(", ")}`}>
               <Avatar first={first} last={me.lastName} />
               {others.map((p) => <Avatar key={p.id} first={p.firstName} last={p.lastName} color={kidColor.get(p.id) ?? "slate"} />)}
             </span>
-          )}
-          {!liveWeek.length && clubView
-            ? <Link className="rq-btn" href="/schedule?view=rink">See the whole rink</Link>
-            : !next && <Link className="rq-btn" href="/schedule">See your week</Link>}
+          ) : null}
         </PageHead>
 
         <Link className="trythis" href={hint.href}>
-          <span className="trythis__icon"><Icon name="spark" size={16} /></span>
-          <span className="rq-label">Try this</span>
+          <span className="trythis__tag">Try this</span>
           <span className="grow">{hint.title}</span>
           <span aria-hidden="true">→</span>
         </Link>
 
-        <div className={`hometop${next ? "" : " hometop--solo"}`}>
-          {next && (
-            <section data-theme="night" className="nextup" aria-labelledby="nextup"
-              style={{ "--accent": `var(--prog-${colorOf(next.division)}-ink)` } as CSSProperties}>
-              <div className="nextup__when">
-                <span className="nextup__dot" aria-hidden="true" />
-                {[relativeDay(next.day, today), countdown(new Date(next.startsAt).getTime() - now)].filter(Boolean).join(" · ")}
+        <section className="section" aria-labelledby="todo">
+          <div className="section__head">
+            <h2 id="todo" className="section__title">To do</h2>
+            <span className="small muted">{todos.length ? `${todos.length} ${todos.length === 1 ? "thing needs" : "things need"} you, soonest first` : ""}</span>
+          </div>
+          {todos.length ? (
+            <ol className="due">
+              {todos.map((t) => (
+                <li key={t.key} className={`due__row due__row--${t.tone}`}>
+                  <span className={`due__date${t.due ? "" : " due__date--any"}`}>{t.due ? relativeDay(t.due, today) : "Any time"}</span>
+                  <span className="due__dot" aria-hidden="true" />
+                  <div className="due__body"><div className="due__title">{t.title}</div>{t.text && <div className="due__text">{t.text}</div>}</div>
+                  {t.action && <div className="due__action">{t.action}</div>}
+                </li>
+              ))}
+            </ol>
+          ) : <div className="todos__empty">Nothing is waiting on you.</div>}
+        </section>
+
+        <section className="section" aria-labelledby="today">
+          <div className="section__head">
+            <h2 id="today" className="section__title">Today on the ice</h2>
+            <Link className="small" href={clubView ? "/schedule?view=rink" : "/schedule"}>{clubView ? "Whole rink →" : "Your week →"}</Link>
+          </div>
+          {lanes.length ? (
+            <div className="panel"><DayTimeline lanes={lanes} nowMin={minute} label={`Today, ${monthDay(today)}`} /></div>
+          ) : (
+            <div className="rq-card"><span className="empty">{next ? `Nothing on the ice today. Next: ${shortTitle(next.title)}, ${relativeDay(next.day, today)} at ${clock(next.startMin)}.` : "Nothing on the ice today."}</span></div>
+          )}
+        </section>
+
+        {weekRows.length > 0 && (
+          <section className="section" aria-labelledby="week">
+            <div className="section__head"><h2 id="week" className="section__title">This week</h2><Link className="small" href="/schedule">Calendar →</Link></div>
+            <div className="wk" role="table" aria-label="This week by person">
+              <div className="wk__row wk__row--head" role="row">
+                <span role="columnheader" />
+                {days.map((d) => <span key={d} role="columnheader" className={`wk__day${d === today ? " is-today" : ""}`}>{WEEKDAYS[weekdayOf(d)]} {dayNum(d)}</span>)}
               </div>
-              <h2 id="nextup" className="nextup__title">
-                {whoFor(next.why) && <span className="nextup__who">{whoFor(next.why)}</span>}
-                {shortTitle(next.title)}
-              </h2>
-              <dl className="nextup__facts">
-                <div><dt>Time</dt><dd className="nextup__time">{timeSpan(next.startMin, next.endMin)}</dd></div>
-                <div><dt>Where</dt><dd>{next.space}</dd></div>
-                {next.locker && <div><dt>Locker room</dt><dd>{next.locker.replace(/^Locker room\s*/i, "")}</dd></div>}
-              </dl>
-              {nextAsk && (
-                <div className="nextup__ask">
-                  <div className="nextup__label">Are you coming? <span className="muted">Your coach sees the answer.</span></div>
-                  {nextAsk.people.map((p) => (
-                    <div key={p.id} className="nextup__person">
-                      <span className="nextup__name">{p.id === me.id ? "You" : p.name.split(" ")[0]}</span>
-                      <AnswerForm sessionId={nextAsk.id} personId={p.id} current={p.answer} note={p.note} back="/home" compact />
-                    </div>
+              {weekRows.map((r) => (
+                <div key={r.key} className="wk__row" role="row">
+                  <span role="rowheader" className="wk__who">{r.name}</span>
+                  {days.map((d) => (
+                    <span key={d} role="cell" className={`wk__cell${d === today ? " is-today" : ""}`}>
+                      {week.filter((s) => s.day === d && r.test(s)).map((s) => (
+                        <Link key={s.id} href="/schedule" className={`wk__chip tl__blk--${colorOf(s.division)}${s.status === "cancelled" ? " is-off" : ""}`} title={`${shortTitle(s.title)}, ${timeSpan(s.startMin, s.endMin)}`}>
+                          {clock(s.startMin)}<span>{shortTitle(s.title)}</span>
+                        </Link>
+                      ))}
+                    </span>
                   ))}
                 </div>
-              )}
-              <div className="nextup__foot">
-                {next.why.includes("manage") && <span>You manage this team</span>}
-                <Link href="/schedule">See your week →</Link>
-              </div>
-            </section>
-          )}
-
-          <section className="section" aria-labelledby="todo">
-            <div className="section__head"><h2 id="todo" className="section__title">To do</h2></div>
-            <div className={next ? "todos" : "todos todos--grid"}>
-              {todos.length ? todos : <div className="todos__empty">Nothing is waiting on you.</div>}
+              ))}
             </div>
           </section>
-        </div>
+        )}
 
         <div className="split">
           <div className="section" style={{ gap: "var(--space-6)" }}>
@@ -220,33 +260,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
                   ))}
                 </div>
                 <Link className="small" href="/club">Divisions, people search and more on Club →</Link>
-              </section>
-            )}
-
-            {clubView && (
-              <section className="section" aria-labelledby="rink">
-                <div className="section__head">
-                  <h2 id="rink" className="section__title">Today on the rink</h2>
-                  <Link className="small" href="/schedule?view=rink">Whole rink →</Link>
-                </div>
-                {rinkToday.length === 0 ? <div className="rq-card"><span className="empty">No ice booked today.</span></div> : (
-                  <div className="rq-table-wrap">
-                    <table className="rq-table">
-                      <thead><tr><th>Time</th><th>What</th><th>Where</th><th className="rq-num">Status</th></tr></thead>
-                      <tbody>{rinkToday.map((s) => {
-                        const part = sheetPart(s.space);
-                        return (
-                          <tr key={s.id} className={s.past ? "is-past" : undefined}>
-                            <td className="rq-reading">{timeSpan(s.startMin, s.endMin)}</td>
-                            <td>{shortTitle(s.title)}</td>
-                            <td>{part === "full" ? "Full sheet" : `${part === "east" ? "East" : "West"} half`}</td>
-                            <td className="rq-num">{s.status === "tentative" ? <span className="rq-badge rq-badge--warn">Tentative</span> : s.past ? <span className="muted">Done</span> : <span className="rq-badge rq-badge--ok">On</span>}</td>
-                          </tr>
-                        );
-                      })}</tbody>
-                    </table>
-                  </div>
-                )}
               </section>
             )}
 
