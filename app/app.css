@@ -513,3 +513,14 @@ a.tl__blk:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px curre
 .tl__lane--split .tl__s { display: none; }
 .tl__lane--split .tl__blk:not(.tl__blk--east):not(.tl__blk--west) .tl__s { display: block; }
 .tl__lanenow { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--now); z-index: 2; pointer-events: none; }
+
+/* Sub-tabs: a page is a header and a few tabs, one block at a time. */
+.subtabs { display: flex; flex-direction: column; gap: var(--space-5); }
+.subtabs__list { overflow-x: auto; scrollbar-width: none; }
+.subtabs__list .rq-tab { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 15px; }
+.subtabs__count { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; background: var(--surface-track); color: var(--ink); font: 600 12px/20px var(--font-sans); text-align: center; }
+.subtabs__count--bad { background: var(--now); color: #FFFFFF; }
+.subtabs__count--warn { background: var(--warn-tint); color: var(--warn-ink); }
+.subtabs__panel { animation: subtab-in var(--dur-base) var(--ease-settle); }
+@keyframes subtab-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.tabhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-height: 20px; }

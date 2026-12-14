@@ -14,6 +14,7 @@ import { AppBar } from "../AppBar";
 import { toggleSignup } from "../schedule/actions";
 import { Avatar, countdown, PageHead, usd } from "../ui";
 import { DayTimeline, type TimelineBlock, type TimelineLane } from "../DayTimeline";
+import { SubTabs } from "../SubTabs";
 import { myForms, owing } from "@/lib/forms";
 import { myAnswers } from "@/lib/rsvp";
 import { AnswerForm, ANSWER_TEXT } from "../schedule/Answers";
@@ -192,9 +193,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
           <span aria-hidden="true">→</span>
         </Link>
 
-        <section className="section" aria-labelledby="todo">
-          <div className="section__head">
-            <h2 id="todo" className="section__title">To do</h2>
+        <SubTabs label="Home" tabs={[
+          { id: "todo", label: "To do", count: todos.length, tone: todos.some((t) => t.tone === "bad") ? "bad" : undefined },
+          { id: "today", label: "Today" },
+          ...(weekRows.length > 0 ? [{ id: "week", label: "This week" }] : []),
+          { id: "more", label: clubView ? "The club" : "Teams and family" },
+        ]}>
+        <section className="section" aria-label="To do">
+          <div className="tabhead">
             <span className="small muted">{todos.length ? `${todos.length} ${todos.length === 1 ? "thing needs" : "things need"} you, soonest first` : ""}</span>
           </div>
           {todos.length ? (
@@ -211,9 +217,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
           ) : <div className="todos__empty">Nothing is waiting on you.</div>}
         </section>
 
-        <section className="section" aria-labelledby="today">
-          <div className="section__head">
-            <h2 id="today" className="section__title">Today on the ice</h2>
+        <section className="section" aria-label="Today on the ice">
+          <div className="tabhead">
+            <span className="small muted">{lanes.length ? `${monthDay(today)}, on the clock` : ""}</span>
             <Link className="small" href={clubView ? "/schedule?view=rink" : "/schedule"}>{clubView ? "Whole rink →" : "Your week →"}</Link>
           </div>
           {lanes.length ? (
@@ -224,8 +230,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
         </section>
 
         {weekRows.length > 0 && (
-          <section className="section" aria-labelledby="week">
-            <div className="section__head"><h2 id="week" className="section__title">This week</h2><Link className="small" href="/schedule">Calendar →</Link></div>
+          <section className="section" aria-label="This week">
+            <div className="tabhead"><span className="small muted">{liveWeek.length} {liveWeek.length === 1 ? "session" : "sessions"}, one row per person</span><Link className="small" href="/schedule">Calendar →</Link></div>
             <div className="wk" role="table" aria-label="This week by person">
               <div className="wk__row wk__row--head" role="row">
                 <span role="columnheader" />
@@ -348,6 +354,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
             <Link className="small" href="/facility/report">Something broken at the rink? Report it →</Link>
           </aside>
         </div>
+        </SubTabs>
       </main>
     </>
   );
