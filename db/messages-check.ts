@@ -157,7 +157,9 @@ async function resetChecks() {
   for (const p of personas.filter((x) => x.personId)) {
     const convs = await M.myConversations(p.personId!);
     const office = convs.find((c) => c.kind === "office")!;
-    ok(`${p.label}: unread welcome from the office`, office.unread === 1, String(office.unread));
+    const [bills] = await sql<{ n: number }[]>`select count(*)::int n from message m join conversation c on c.id = m.conversation_id
+      where c.person_id = ${p.personId} and (m.body like 'Your house account has%' or m.body like 'Charging to your house account is paused%')`;
+    ok(`${p.label}: unread welcome from the office (plus any billing notices)`, office.unread === 1 + bills.n, `${office.unread} vs 1 + ${bills.n}`);
     const [team] = await sql<{ n: number }[]>`select count(*)::int n from message m join conversation c on c.id = m.conversation_id
       where c.kind = 'group' and m.is_announcement and m.pinned_at is not null and c.group_id = any(${convs.filter((c) => c.kind === "group").map((c) => c.groupId!)}::uuid[])`;
     const hasTeam = convs.some((c) => c.kind === "group");

@@ -210,6 +210,42 @@ async function dataChecks() {
   }
 }
 
+async function resetChecks() {
+  const { loadDemo } = await import("../lib/demo-data");
+  const { listPersonas } = await import("../lib/personas");
+  const state = async () => {
+    const { personas } = await listPersonas();
+    const ids = personas.map((p) => p.personId).filter((x): x is string => Boolean(x));
+    const rows = [];
+    for (const pid of ids) {
+      const [a] = await sql<{ id: string; standing: string; balance: number }[]>`
+        select ba.id, ba.standing::text standing,
+          ((select coalesce(sum(amount_cents), 0) from charge where billing_account_id = ba.id and status = 'posted')
+           - (select coalesce(sum(amount_cents), 0) from payment where billing_account_id = ba.id and status = 'succeeded'))::int balance
+        from household_member hm join billing_account ba on ba.household_id = hm.household_id where hm.person_id = ${pid} order by ba.created_at limit 1`;
+      rows.push({ pid, ...a });
+    }
+    const [c] = await sql<{ i: number; n: number; m: number; loose: number }[]>`select
+      (select count(*) from invoice)::int i, (select count(*) from billing_notice)::int n, (select count(*) from message)::int m,
+      (select count(*) from charge c join billing_account ba on ba.id = c.billing_account_id and ba.policy = 'credit'
+        where c.status = 'posted' and c.invoice_id is null and c.occurred_at < date_trunc('month', now()))::int loose`;
+    return { rows, c };
+  };
+  await loadDemo();
+  const one = await state();
+  const want = ["good", "reminded", "charging_blocked"];
+  ok("personas cycle good, reminded, paused", one.rows.every((r, i) => r.standing === want[i % 3]), JSON.stringify(one.rows.map((r) => r.standing)));
+  ok("every persona owes something", one.rows.every((r) => r.balance > 0), JSON.stringify(one.rows.map((r) => r.balance)));
+  ok("invoices exist and every charge before this month is on one", one.c.i > 0 && one.c.loose === 0, JSON.stringify(one.c));
+  const paused = one.rows[2];
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int n from message m join conversation c on c.id = m.conversation_id
+    where c.person_id = ${paused.pid} and m.body like 'Charging to your house account is paused%'`;
+  ok("the paused persona has the pause message", n === 1, String(n));
+  await loadDemo();
+  const two = await state();
+  ok("a second reset gives the same counts", JSON.stringify(two.c) === JSON.stringify(one.c) && JSON.stringify(two.rows.map((r) => r.standing)) === JSON.stringify(one.rows.map((r) => r.standing)), `${JSON.stringify(one.c)} vs ${JSON.stringify(two.c)}`);
+}
+
 async function main() {
   await assertDevDatabase();
   const only = process.argv.slice(2).filter((a) => !a.startsWith("-"));
@@ -217,6 +253,7 @@ async function main() {
   if (run("schema")) await schemaChecks();
   if (run("rules")) await rulesChecks();
   if (run("data")) await dataChecks();
+  if (run("reset")) await resetChecks();
   await sql.end();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);

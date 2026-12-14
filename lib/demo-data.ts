@@ -18,6 +18,7 @@
  */
 import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
+import { catchUp } from "./billing-data";
 import { listPersonas } from "./personas";
 import { ensureDefaultRoles } from "./roles-defaults";
 import { myConversations } from "./messages";
@@ -64,6 +65,15 @@ export async function loadDemo() {
   await sql.begin(async (tx) => {
     // Remove what an earlier run made, children first.
     const like = `%${DEMO}`;
+    // Billing starts over: no notices or invoices, and no history on the personas' house accounts.
+    const personaAccounts = sql`select ba.id from household_member hm join billing_account ba on ba.household_id = hm.household_id where hm.person_id = any(${ids}::uuid[])`;
+    await tx`delete from billing_notice`;
+    await tx`update charge set invoice_id = null where invoice_id is not null`;
+    await tx`update payment set invoice_id = null where invoice_id is not null`;
+    await tx`delete from invoice`;
+    await tx`delete from charge where billing_account_id in (${personaAccounts})`;
+    await tx`delete from payment where billing_account_id in (${personaAccounts})`;
+    await tx`update billing_account set standing = 'good', standing_changed_at = null where standing <> 'closed'`;
     await tx`delete from charge where channel = 'demo' or offering_id in (select id from offering where details->>'demo' = 'true') or billing_account_id in (select id from billing_account where name like ${like})`;
     await tx`delete from payment where processor_ref like 'demo%' or billing_account_id in (select id from billing_account where name like ${like})`;
     await tx`delete from entitlement where offering_id in (select id from offering where details->>'demo' = 'true')`;
@@ -102,7 +112,7 @@ export async function loadDemo() {
     }
 
     // A house account for every persona, with a little history and a balance.
-    for (const pid of ids) {
+    for (const [index, pid] of ids.entries()) {
       let [acct] = await tx<{ id: string }[]>`
         select ba.id from household_member hm join billing_account ba on ba.household_id = hm.household_id
         where hm.person_id = ${pid} order by ba.created_at limit 1`;
@@ -124,6 +134,9 @@ export async function loadDemo() {
         ["Pro shop: skate sharpening", 1200, 9, "pro shop", null],
         ["Snack bar: pretzel and water", 650, 3, "snack bar", null],
       ];
+      // Every third persona is in good standing, every third has a reminder, every third is paused.
+      if (index % 3 === 1) lines.push(["Guest pass", 1500, 60, "front desk", null]);
+      if (index % 3 === 2) lines.push(["Pro shop: skates", 12000, 100, "pro shop", null]);
       const [held] = await tx<{ id: string }[]>`
         insert into entitlement (organization_id, offering_id, holder_person_id, billing_account_id, status, valid_from, details)
         values (${org.id}, ${membership.id}, ${pid}, ${acct.id}, 'active', now() - interval '40 days', ${JSON.stringify({ demo: true })}::jsonb) returning id`;
@@ -131,8 +144,10 @@ export async function loadDemo() {
         await tx`insert into charge (organization_id, billing_account_id, person_id, offering_id, entitlement_id, description, unit_amount_cents, amount_cents, channel, occurred_at)
           values (${org.id}, ${acct.id}, ${pid}, ${offeringId}, ${offeringId ? held.id : null}, ${offeringId ? `${description} · ${where}` : description}, ${cents}, ${cents}, 'demo', now() - make_interval(days => ${ago}))`;
       }
-      await tx`insert into payment (organization_id, billing_account_id, amount_cents, method, status, received_at, processor_ref)
-        values (${org.id}, ${acct.id}, ${membership.cents}, 'card', 'succeeded', now() - interval '38 days', 'demo-seed')`;
+      if (index % 3 === 0) {
+        await tx`insert into payment (organization_id, billing_account_id, amount_cents, method, status, received_at, processor_ref)
+          values (${org.id}, ${acct.id}, ${membership.cents}, 'card', 'succeeded', now() - interval '20 days', 'demo-seed')`;
+      }
     }
     await tx`delete from accounting_mapping`;
     await tx`delete from accounting_export`;
@@ -156,6 +171,8 @@ export async function loadDemo() {
   });
   for (const { id } of await sql<{ id: string }[]>`select id from organization`) await ensureDefaultRoles(id);
   await seedMessages(ids);
+  // Bill up to today: invoices, standing, and back-dated reminders in the office threads.
+  for (const { id } of await sql<{ id: string }[]>`select id from organization`) await catchUp(id);
   await seedForms(ids);
   await seedTickets();
 
