@@ -34,7 +34,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <>
       <AppBar who={me ?? undefined} current="login" />
       <main className="page">
-        <PageHead eyebrow="Demo · log in as" title="Who are you today?"
+        <PageHead eyebrow="Demo · log in as" title="Pick a User Profile"
           sub="Pick a person to see RINQ the way they do: the club office, a player who runs a team, or a parent with kids on the ice." />
         {error === "unknown" && <p className="formerror" role="alert">That person isn&apos;t in this database.</p>}
         {error === "reset" && <p className="formerror" role="alert">The demo can&apos;t be reset on this server.</p>}
