@@ -311,30 +311,20 @@ tr.is-past td { opacity: 0.5; }
 .fp-room--busy { background: #E8F0FE; border-color: #7FA6F0; }
 .fp-room--work { background: #FFF4DB; border-color: #E2B14F; }
 .fp-room--closed { background: #FDE8E8; border-color: #E07A7A; }
-.fp-room--ice { background: #F3F9FD; border: 1.5px solid #5E89AD; border-radius: 55px; color: #24496A; align-items: flex-start; padding-top: 14px; }
+.fp-room--ice { background: #F3F9FD; border: 1.5px solid #5E89AD; border-radius: 55px; color: #24496A; align-items: flex-start; justify-content: flex-start; padding: 14px 0 0 24%; }
 .fp-room--ice.fp-room--busy { background: #EAF1FE; border-color: #7FA6F0; }
 .fp-room--ice.fp-room--work { background: #FFF7E3; border-color: #E2B14F; }
 .fp-room--ice.fp-room--closed { background: #FDEDED; border-color: #E07A7A; }
 .fp-room--ice .fp-room__name { position: relative; padding: 1px 6px; border-radius: 3px; background: rgba(255,255,255,0.9); }
-/* The rink's lines, in its own box; strokes stay hairline whatever the zoom. */
-.fp-rink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.fp-rink * { vector-effect: non-scaling-stroke; fill: none; }
-.fp-rink__red { stroke: rgba(214,70,70,0.55); stroke-width: 1; }
-.fp-rink__red--centre { stroke-width: 2; }
-.fp-rink__blue { stroke: rgba(47,111,228,0.5); stroke-width: 2; }
-.fp-rink__circle { stroke-width: 1; }
-.fp-rink .fp-rink__dot { fill: rgba(214,70,70,0.55); stroke: none; }
-.fp-rink .fp-rink__crease { fill: rgba(47,111,228,0.12); stroke: rgba(214,70,70,0.55); stroke-width: 1; }
-/* The ice level's building under its rooms: slab, exterior walls, stairs, benches. */
-.fp-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.fp-backdrop * { vector-effect: non-scaling-stroke; }
-.fp-backdrop__shell { fill: #EEF1F5; stroke: #3A4558; stroke-width: 2.5; stroke-linejoin: miter; }
-.fp-backdrop__addition { fill: none; stroke: #8A95A8; stroke-width: 1.5; stroke-dasharray: 4 3; }
-.fp-backdrop__stair rect { fill: #FFFFFF; stroke: #8A95A8; stroke-width: 1; }
-.fp-backdrop__stair line { stroke: #B6BFCC; stroke-width: 1; }
-.fp-backdrop__benches { fill: #FFFFFF; stroke: #8A95A8; stroke-width: 1; }
-.fp-backdrop__label { font: 500 32px var(--font-sans); fill: #5D6878; text-anchor: middle; dominant-baseline: central; }
-.fp--edit .fp-backdrop { opacity: 0.45; }
+/* The ice level's traced linework sits over the rooms' coloured areas; the walls are the rooms' edges. */
+.fp-lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; user-select: none; }
+.fp--edit .fp-lines { opacity: 0.5; }
+.fp-plan--traced .fp-room { border-color: transparent; border-radius: 0; }
+.fp-plan--traced .fp-room--guess, .fp-plan--traced .fp-room--planned { border-color: #9AA4B2; }
+.fp-plan--traced .fp-room--ice { border-radius: 58px; }
+/* Labels read above the walls (rooms don't stack on their own, so the label joins the plan's stacking). */
+.fp-plan--traced .fp-room__name { position: relative; z-index: 5; padding: 0 2px; border-radius: 2px; background: rgba(255,255,255,0.82); }
+.fp-plan--traced .fp-room__name:empty { display: none; }
 .fp-room--guess { border-style: dashed; }
 .fp-room--planned { background: repeating-linear-gradient(45deg, #F6F7FA, #F6F7FA 6px, #ECEFF4 6px, #ECEFF4 12px); border-style: dashed; border-color: #B6BFCC; color: #5B6679; }
 .fp-room--moved { box-shadow: 0 0 0 2px var(--info-ink); }

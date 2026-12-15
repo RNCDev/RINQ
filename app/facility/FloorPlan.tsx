@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { Room } from "@/lib/facility-data";
 import { saveLayoutAction } from "./actions";
-import { IceLevelBackdrop, RinkMarkings } from "./IceLevel";
+import { IceLevelLines } from "./IceLevel";
 
 type Box = Pick<Room, "x" | "y" | "w" | "h" | "name">;
 const W = 625, H = 348, PAD = 32, LEGEND = 28;
@@ -132,9 +132,8 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
       <div className="fp-body">
         <div ref={stage} className={`fp-stage${narrow ? " fp-stage--narrow" : ""}`} style={{ height: `${stageH}px` }} role="tabpanel" aria-label={FLOORS[floor - 1].name}>
           <div key={floor} className="fp-stage__floor">
-            <div className={`fp-plan${zoom ? " fp-plan--zoom" : ""}`} style={{ transform: `translate(${shift.x}px, ${shift.y}px) scale(${scale})` }}
+            <div className={`fp-plan${zoom ? " fp-plan--zoom" : ""}${floor === 1 ? " fp-plan--traced" : ""}`} style={{ transform: `translate(${shift.x}px, ${shift.y}px) scale(${scale})` }}
               onPointerMove={move} onPointerUp={up}>
-              {floor === 1 && <IceLevelBackdrop />}
               {zoom && floor !== 1 && <div className="fp-plan__slab" aria-hidden
                 style={{ left: `${(bb.x0 / W) * 100}%`, top: `${(bb.y0 / H) * 100}%`, width: `${((bb.x1 - bb.x0) / W) * 100}%`, height: `${((bb.y1 - bb.y0) / H) * 100}%` }} />}
               {onFloor.map((r) => {
@@ -147,12 +146,12 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
                     onPointerDown={(e) => down(e, r, false)} onDoubleClick={() => rename(r)}
                     onPointerEnter={() => setHover(r.id)} onPointerLeave={() => setHover((h) => (h === r.id ? null : h))}
                     onClick={() => open(r)}>
-                    {r.type === "rink" && <RinkMarkings />}
                     <span className="fp-room__name">{label(b, scale, SHORT[r.type])}</span>
                     {editing && <span className="fp-grip" onPointerDown={(e) => down(e, r, true)} aria-hidden />}
                   </button>
                 );
               })}
+              {floor === 1 && <IceLevelLines />}
             </div>
           </div>
           <div className="fp-legend" aria-hidden="true">
