@@ -5,7 +5,7 @@ import type { Room } from "@/lib/facility-data";
 import { saveLayoutAction } from "./actions";
 
 type Box = Pick<Room, "x" | "y" | "w" | "h" | "name">;
-/** On a wide screen the plan takes three quarters of the column, centred; on a phone, all of it. */
+/** On a wide screen the plan takes about half the column (three quarters of three quarters), centred, so the page fits one screen; on a phone, all of it. */
 const W = 625, H = 364, PAD = 24, LEGEND = 36;
 const SNAP = 5;
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -55,7 +55,7 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
   useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => { const w = e.contentRect.width; setNarrow(w < 640); setFit(Math.max(0.3, w < 640 ? (w - 16) / W : (0.75 * (w - 2 * PAD)) / W)); });
+    const ro = new ResizeObserver(([e]) => { const w = e.contentRect.width; setNarrow(w < 640); setFit(Math.max(0.3, w < 640 ? (w - 16) / W : (0.5625 * (w - 2 * PAD)) / W)); });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);

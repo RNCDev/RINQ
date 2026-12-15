@@ -4,7 +4,7 @@ Community Association) onto the floor plan's 625 x 364 grid:
 
     public/facility/ice-level.svg           the ice level's linework
     public/facility/second-floor.svg        the second floor's linework
-    public/facility/second-floor-ghost.svg  what shows through from below: the rink, the east wing, the shell
+    public/facility/second-floor-ghost.svg  what shows through from below: the rink, the east wing, the south rooms, the shell
 
 The sheet is vector, drawn in CAD layers. This keeps only the building's linework from the two key plans
 (walls, columns, doors, windows, stairs, casework, the rink) and drops annotations, dimensions and the title block.
@@ -132,6 +132,8 @@ def main(pdf):
             ghost["ghost"].append(path(d["items"]))
         elif cls == "wall" and (r.x0 + r.x1) / 2 > EAST_X:
             ghost["ghostwall"].append(path(d["items"]))
+        elif cls in ("wall", "door", "glaz", "stair") and (r.y0 + r.y1) / 2 >= BAND_Y:
+            ghost["ghost"].append(path(d["items"]))  # the rooms below the second floor, so it reads as sitting on them
         ice[cls].append(path(d["items"]))
     write("ice-level", ice, "Traced from kd2 architects, sheet A1.0, key plan - ice level (design/plans/trace_floors.py).")
 
@@ -147,7 +149,7 @@ def main(pdf):
         elif cy >= BAND_Y and (r.x0 + r.x1) / 2 < EAST_X + 6:
             second[cls].append(path(d["items"]))
     write("second-floor", second, "Traced from kd2 architects, sheet A1.0, key plan - second floor (design/plans/trace_floors.py).")
-    write("second-floor-ghost", ghost, "The ice level under the second floor: rink, east wing and shell, greyed.")
+    write("second-floor-ghost", ghost, "The ice level under the second floor: rink, east wing, south rooms and shell, greyed.")
 
 
 if __name__ == "__main__":
