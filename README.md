@@ -14,7 +14,7 @@ pnpm db:seed        # demo data (Alex, Pat, Jordan)
 # or: pnpm db:import  # the real TeamSnap export, local only (data/private/)
 pnpm dev            # http://localhost:3000
 pnpm typecheck      # TypeScript 7
-pnpm lint           # ESLint with the Next.js rules
+pnpm lint           # ESLint with the Next.js rules; a lint error stops the Fly deploy
 ```
 
 `typescript` in package.json is an alias for TypeScript 6, because typescript-eslint needs its compiler API; `tsc` and `next build` run TypeScript 7 from `@typescript/native`.

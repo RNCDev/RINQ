@@ -6,6 +6,8 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# A lint error stops the deploy here, before the build.
+RUN pnpm lint
 RUN pnpm build
 # Migrations run at deploy (fly.toml release_command): copy the migrator's two packages out of pnpm's links.
 RUN mkdir -p /migrate/node_modules && cp -rL node_modules/drizzle-orm node_modules/postgres /migrate/node_modules/ \
