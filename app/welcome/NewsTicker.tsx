@@ -25,9 +25,10 @@ export function NewsTicker({ items }: { items: Item[] }) {
       <div className="ticker__head">
         <Link href="/news" className="ticker__label">News</Link>
         <span className="ticker__nav">
-          <button type="button" onClick={() => go(-1)} aria-label="Previous story">‹</button>
-          <span aria-hidden="true">{i + 1}/{items.length}</span>
-          <button type="button" onClick={() => go(1)} aria-label="Next story">›</button>
+          {items.map((n, k) => (
+            <button key={n.slug} type="button" className={`ticker__dot${k === i ? " is-on" : ""}`} onClick={() => setI(k)}
+              aria-label={`Story ${k + 1}: ${n.title}`} aria-current={k === i ? "true" : undefined} />
+          ))}
         </span>
       </div>
       <div className="ticker__window" aria-live={paused ? "polite" : "off"}>

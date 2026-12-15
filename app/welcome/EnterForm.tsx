@@ -1,9 +1,10 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { enterDemo, type EnterState } from "./actions";
 
 export function EnterForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState<EnterState, FormData>(enterDemo, {});
+  const [show, setShow] = useState(false);
   return (
     <form action={action} className="rq-card enter">
       <div>
@@ -19,8 +20,11 @@ export function EnterForm({ next }: { next: string }) {
       </label>
       <label className="rq-field">
         <span className="rq-field__label">Password</span>
-        <input className="rq-input" name="password" type="password" autoComplete="current-password" required
-          aria-invalid={state.error ? true : undefined} />
+        <span className="enter__pw">
+          <input className="rq-input" name="password" type={show ? "text" : "password"} autoComplete="current-password" required
+            autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-invalid={state.error ? true : undefined} />
+          <button type="button" className="enter__show" onClick={() => setShow((v) => !v)} aria-pressed={show}>{show ? "Hide" : "Show"}</button>
+        </span>
       </label>
       <button className="rq-btn rq-btn--primary enter__go" type="submit" disabled={pending}>
         {pending ? "Signing in…" : "Enter the demo"}

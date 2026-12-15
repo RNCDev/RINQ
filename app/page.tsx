@@ -8,6 +8,7 @@ import { teamWeek, type CalSession } from "@/lib/schedule";
 import { NEWS } from "@/lib/club";
 import { leaveDemo } from "./actions";
 import { EnterForm } from "./welcome/EnterForm";
+import { PlanScroll } from "./welcome/PlanScroll";
 import { NewsTicker } from "./welcome/NewsTicker";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +63,7 @@ type Preview = NonNullable<Awaited<ReturnType<typeof rinkPreview>>>;
 function IcePlan({ r }: { r: Preview }) {
   return (
     <section className="plan" aria-label="Today and tomorrow at the rink">
-      <div className="plan__scroll">
+      <PlanScroll>
         {r.days.map((d, i) => (
           <div key={d.day} className={`plan__day plan__day--${i === 0 ? "today" : "tomorrow"}`}>
             <h2 className="plan__head">
@@ -91,7 +92,7 @@ function IcePlan({ r }: { r: Preview }) {
             )}
           </div>
         ))}
-      </div>
+      </PlanScroll>
     </section>
   );
 }
