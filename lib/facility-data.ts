@@ -10,6 +10,7 @@ import {
   affected, assignLockers, closureMessage, closureWhen, lockerMoveMessage, maintenanceDue, readingFlag, roomState, sessionWhen,
   type RoomState, type Space,
 } from "./facility";
+import { kp } from "./facility-plan";
 import { officeMessage } from "./office";
 import { can } from "./rbac";
 
@@ -33,26 +34,27 @@ const SCHEDULABLE = new Set(["rink", "half_rink", "locker_room", "lounge"]);
 
 export type RoomDef = { name: string; type: string; floor: 1 | 2; x: number; y: number; w: number; h: number; guess?: boolean; planned?: boolean; womens?: boolean; capacity?: number };
 export const ROOMS: RoomDef[] = [
-  { name: "Main rink", type: "rink", floor: 1, x: 24, y: 40, w: 514, h: 226 },
-  { name: "Bleachers and player benches", type: "stands", floor: 1, x: 0, y: 0, w: 561, h: 34 },
-  { name: "Entrance and lobby", type: "lobby", floor: 1, x: 0, y: 290, w: 121, h: 56 },
-  { name: "Restrooms and lift", type: "restroom", floor: 1, x: 123, y: 290, w: 36, h: 56 },
-  { name: "Pro shop", type: "pro_shop", floor: 1, x: 161, y: 290, w: 84, h: 56 },
-  { name: "Snack bar", type: "snack_bar", floor: 1, x: 247, y: 290, w: 117, h: 56, guess: true },
-  { name: "Men's room", type: "restroom", floor: 1, x: 366, y: 290, w: 43, h: 27 },
-  { name: "Women's room", type: "restroom", floor: 1, x: 366, y: 319, w: 43, h: 27 },
-  { name: "Operations office", type: "office", floor: 1, x: 411, y: 290, w: 114, h: 56, guess: true },
-  { name: "Skate rental", type: "rental", floor: 1, x: 527, y: 290, w: 34, h: 56, guess: true },
-  { name: "Club locker room", type: "locker_room", floor: 1, x: 563, y: 37, w: 60, h: 28, planned: true },
-  { name: "Locker room 106", type: "locker_room", floor: 1, x: 563, y: 67, w: 60, h: 35, capacity: 25 },
-  { name: "Showers", type: "restroom", floor: 1, x: 563, y: 104, w: 60, h: 35 },
-  { name: "Locker room 107", type: "locker_room", floor: 1, x: 563, y: 141, w: 60, h: 32, capacity: 25 },
-  { name: "Locker room 3", type: "locker_room", floor: 1, x: 563, y: 175, w: 29, h: 22, guess: true },
-  { name: "Locker room 4", type: "locker_room", floor: 1, x: 594, y: 175, w: 29, h: 22, guess: true },
-  { name: "Women's locker room 1", type: "locker_room", floor: 1, x: 563, y: 199, w: 29, h: 21, guess: true, womens: true },
-  { name: "Women's locker room 2", type: "locker_room", floor: 1, x: 594, y: 199, w: 29, h: 21, guess: true, womens: true },
-  { name: "Zamboni room", type: "zamboni_room", floor: 1, x: 563, y: 222, w: 60, h: 45 },
-  { name: "Mechanical room", type: "mechanical", floor: 1, x: 563, y: 269, w: 60, h: 77, guess: true },
+  // Ice level: traced from the key plan (see lib/facility-plan.ts). West to east along the south band, then the east wing north to south.
+  { name: "Main rink", type: "rink", floor: 1, ...kp(178, 243, 1968, 1048) },
+  { name: "Bleachers and player benches", type: "stands", floor: 1, ...kp(250, 120, 1880, 187) },
+  { name: "Entrance and lobby", type: "lobby", floor: 1, ...kp(92, 1127, 307, 1325) },
+  { name: "Locker room 3", type: "locker_room", floor: 1, ...kp(307, 1127, 385, 1325), guess: true },
+  { name: "Locker room 4", type: "locker_room", floor: 1, ...kp(385, 1127, 515, 1325), guess: true },
+  { name: "Restrooms and lift", type: "restroom", floor: 1, ...kp(565, 1127, 655, 1325) },
+  { name: "Pro shop", type: "pro_shop", floor: 1, ...kp(655, 1127, 965, 1325) },
+  { name: "Snack bar", type: "snack_bar", floor: 1, ...kp(965, 1127, 1325, 1325), guess: true },
+  { name: "Skate rental", type: "rental", floor: 1, ...kp(1325, 1127, 1445, 1325), guess: true },
+  { name: "Men's room", type: "restroom", floor: 1, ...kp(1445, 1127, 1535, 1226) },
+  { name: "Women's room", type: "restroom", floor: 1, ...kp(1445, 1226, 1535, 1325) },
+  { name: "Women's locker room 1", type: "locker_room", floor: 1, ...kp(1578, 1127, 1662, 1325), guess: true, womens: true },
+  { name: "Women's locker room 2", type: "locker_room", floor: 1, ...kp(1662, 1127, 1755, 1325), guess: true, womens: true },
+  { name: "Operations office", type: "office", floor: 1, ...kp(1755, 1127, 1915, 1325), guess: true },
+  { name: "Club locker room", type: "locker_room", floor: 1, ...kp(2040, 144, 2230, 510), planned: true },
+  { name: "Showers", type: "restroom", floor: 1, ...kp(2040, 510, 2230, 660) },
+  { name: "Locker room 106", type: "locker_room", floor: 1, ...kp(2040, 660, 2230, 777), capacity: 25 },
+  { name: "Locker room 107", type: "locker_room", floor: 1, ...kp(2040, 777, 2230, 892), capacity: 25 },
+  { name: "Zamboni room", type: "zamboni_room", floor: 1, ...kp(2040, 892, 2320, 1050) },
+  { name: "Mechanical room", type: "mechanical", floor: 1, ...kp(2040, 1168, 2255, 1312), guess: true },
   { name: "Accessible WC 201", type: "restroom", floor: 2, x: 123, y: 270, w: 77, h: 30 },
   { name: "Storage 203", type: "storage", floor: 2, x: 123, y: 302, w: 77, h: 44 },
   { name: "Lounge 206", type: "lounge", floor: 2, x: 202, y: 270, w: 168, h: 76, capacity: 80 },

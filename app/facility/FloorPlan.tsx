@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { Room } from "@/lib/facility-data";
 import { saveLayoutAction } from "./actions";
+import { IceLevelBackdrop, RinkMarkings } from "./IceLevel";
 
 type Box = Pick<Room, "x" | "y" | "w" | "h" | "name">;
 const W = 625, H = 348, PAD = 32, LEGEND = 28;
@@ -14,15 +15,14 @@ const FLOORS = [{ n: 1 as const, name: "Ice level" }, { n: 2 as const, name: "Se
 const RANK: Record<Room["state"], number> = { closed: 0, work: 1, busy: 2, ok: 3 };
 
 /**
- * The building, one floor at a time. Tabs swap floors; the plan fills the stage, flat by default so the labels read,
- * with a 3D view to show the building off. Beside it, the floor's rooms (or the chosen room, from `detail`).
- * Edit layout flattens the plan for dragging; edits on either floor save together.
+ * The building, one floor at a time, top-down. Tabs swap floors; the plan fills the stage. The ice level is drawn
+ * over its traced shell (IceLevel.tsx). Beside it, the floor's rooms (or the chosen room, from `detail`).
+ * Edit layout shows the whole slab for dragging; edits on either floor save together.
  */
 export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[]; selected: string | null; canEdit: boolean; detail?: ReactNode }) {
   const router = useRouter();
   const selRoom = rooms.find((r) => r.id === selected) ?? null;
   const [floor, setFloor] = useState<1 | 2>(selRoom?.floor ?? 1);
-  const [view, setView] = useState<"plan" | "3d">("plan");
   const [hover, setHover] = useState<string | null>(null);
   const [showList, setShowList] = useState(!selRoom);
   const [editing, setEditing] = useState(false);
@@ -57,7 +57,7 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
     e.preventDefault();
     e.stopPropagation();
     const plan = (e.currentTarget as HTMLElement).closest(".fp-plan") as HTMLElement;
-    // Mid-flatten the plan's size isn't its final scale yet: wait for the transition to finish.
+    // While the plan is still zooming its size isn't its final scale yet: wait for the transition to finish.
     if (plan.getAnimations().length) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { id: r.id, x: e.clientX, y: e.clientY, box: box(r), resize, scale: plan.getBoundingClientRect().width / plan.offsetWidth };
@@ -100,20 +100,19 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
 
   const onFloor = rooms.filter((r) => r.floor === floor);
   const listed = [...onFloor].sort((a, b) => (a.planned === b.planned ? 0 : a.planned ? 1 : -1) || RANK[a.state] - RANK[b.state] || a.name.localeCompare(b.name));
-  const flat = editing || view === "plan";
   const issues = (n: 1 | 2) => rooms.filter((r) => r.floor === n && !r.planned && (r.state === "work" || r.state === "closed")).length;
   const unsaved = (n: 1 | 2) => changed.filter((id) => rooms.find((r) => r.id === id)?.floor === n).length;
-  // Plan view zooms to the part of the slab this floor's rooms use (the second floor is a strip along one side);
-  // 3D shows the whole building and Edit layout the whole slab, so rooms can go anywhere.
-  const zoom = view === "plan" && !editing && onFloor.length > 0;
+  // The plan zooms to the part of the slab this floor's rooms use (the second floor is a strip along one side);
+  // Edit layout shows the whole slab, so rooms can go anywhere.
+  const zoom = !editing && onFloor.length > 0;
   const M = 12;
   const bb = zoom ? {
     x0: Math.max(0, Math.min(...onFloor.map((r) => box(r).x)) - M), y0: Math.max(0, Math.min(...onFloor.map((r) => box(r).y)) - M),
     x1: Math.min(W, Math.max(...onFloor.map((r) => box(r).x + box(r).w)) + M), y1: Math.min(H, Math.max(...onFloor.map((r) => box(r).y + box(r).h)) + M),
   } : { x0: 0, y0: 0, x1: W, y1: H };
-  const scale = !flat ? fit * 0.8 : zoom ? Math.min((fit * W) / (bb.x1 - bb.x0), (fit * H) / (bb.y1 - bb.y0)) : fit;
+  const scale = zoom ? Math.min((fit * W) / (bb.x1 - bb.x0), (fit * H) / (bb.y1 - bb.y0)) : fit;
   const shift = zoom ? { x: -((bb.x0 + bb.x1) / 2 - W / 2) * scale, y: -((bb.y0 + bb.y1) / 2 - H / 2) * scale } : { x: 0, y: 0 };
-  const stageH = Math.max(narrow ? 160 : 320, Math.round((flat ? (bb.y1 - bb.y0) * scale : H * fit) + (narrow ? 24 : 2 * PAD + LEGEND)));
+  const stageH = Math.max(narrow ? 160 : 320, Math.round((bb.y1 - bb.y0) * scale + (narrow ? 24 : 2 * PAD + LEGEND)));
 
   return (
     <div className={`fp${editing ? " fp--edit" : ""}`}>
@@ -121,12 +120,6 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
         <FloorTabs floor={floor} onPick={(n) => { setFloor(n); setHover(null); setShowList(selRoom?.floor !== n); }}
           tabs={FLOORS.map((f) => ({ ...f, issues: issues(f.n), unsaved: unsaved(f.n) }))} />
         <span className="grow" />
-        {!editing && (
-          <div className="rq-segmented" role="group" aria-label="View">
-            <button type="button" className="rq-segmented__item" aria-pressed={view === "plan"} onClick={() => setView("plan")}>Plan</button>
-            <button type="button" className="rq-segmented__item" aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button>
-          </div>
-        )}
         {canEdit && !editing && <button type="button" className="rq-btn rq-btn--sm" onClick={() => setEditing(true)}>Edit layout</button>}
         {editing && <>
           <button type="button" className="rq-btn rq-btn--sm" onClick={() => { setBoxes({}); setEditing(false); setError(""); }}>Cancel</button>
@@ -139,9 +132,10 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
       <div className="fp-body">
         <div ref={stage} className={`fp-stage${narrow ? " fp-stage--narrow" : ""}`} style={{ height: `${stageH}px` }} role="tabpanel" aria-label={FLOORS[floor - 1].name}>
           <div key={floor} className="fp-stage__floor">
-            <div className={`fp-plan${zoom ? " fp-plan--zoom" : ""}`} style={{ transform: flat ? `translate(${shift.x}px, ${shift.y}px) scale(${scale})` : `scale(${scale}) rotateX(52deg) rotateZ(-32deg)` }}
+            <div className={`fp-plan${zoom ? " fp-plan--zoom" : ""}`} style={{ transform: `translate(${shift.x}px, ${shift.y}px) scale(${scale})` }}
               onPointerMove={move} onPointerUp={up}>
-              {zoom && <div className="fp-plan__slab" aria-hidden
+              {floor === 1 && <IceLevelBackdrop />}
+              {zoom && floor !== 1 && <div className="fp-plan__slab" aria-hidden
                 style={{ left: `${(bb.x0 / W) * 100}%`, top: `${(bb.y0 / H) * 100}%`, width: `${((bb.x1 - bb.x0) / W) * 100}%`, height: `${((bb.y1 - bb.y0) / H) * 100}%` }} />}
               {onFloor.map((r) => {
                 const b = box(r);
@@ -153,7 +147,8 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
                     onPointerDown={(e) => down(e, r, false)} onDoubleClick={() => rename(r)}
                     onPointerEnter={() => setHover(r.id)} onPointerLeave={() => setHover((h) => (h === r.id ? null : h))}
                     onClick={() => open(r)}>
-                    <span className="fp-room__name">{label(b, scale)}</span>
+                    {r.type === "rink" && <RinkMarkings />}
+                    <span className="fp-room__name">{label(b, scale, SHORT[r.type])}</span>
                     {editing && <span className="fp-grip" onPointerDown={(e) => down(e, r, true)} aria-hidden />}
                   </button>
                 );
@@ -197,11 +192,14 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
   );
 }
 
-/** A room's label on the plan: its name, or just its number when the room is drawn too small to read the name. */
-function label(b: Box, scale: number) {
+/** What a room is called when its name won't fit: the plans' own shorthand. */
+const SHORT: Record<string, string> = { restroom: "WC", office: "Office", rental: "Rental", mechanical: "Plant", snack_bar: "Snacks", pro_shop: "Shop", lobby: "Lobby" };
+
+/** A room's label on the plan: its name, else its number, its type's shorthand or its first word, whichever fits first. */
+function label(b: Box, scale: number, short?: string) {
   // Labels scale with the plan, so measure in plan units: 600 9px Inter runs about 5.4 units a character,
   // 10.5 a line. Show a name only if it wraps whole; never cut a word ("Women'"), fall back to the room
-  // number or the first word, else leave it blank: the list and the aria-label carry the full name.
+  // number, a shorthand or the first word, else leave it blank: the list and the aria-label carry the full name.
   if (9 * scale < 7) return "";
   const room = b.w - 6, rows = Math.floor((b.h - 4) / 10.5);
   const fits = (words: string[]) => {
@@ -217,6 +215,7 @@ function label(b: Box, scale: number) {
   if (fits(words)) return b.name;
   const n = b.name.match(/(\d+)\s*$/)?.[1];
   if (n) return n;
+  if (short && fits([short])) return short;
   return fits([words[0]]) ? words[0] : "";
 }
 

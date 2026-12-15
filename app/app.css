@@ -292,15 +292,15 @@ tr.is-past td { opacity: 0.5; }
 .fp-tabs__unsaved { font: 600 11px/1 var(--font-sans); color: var(--info-ink); }
 
 .fp-stage { position: relative; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-card); border: 1px solid var(--card-border); box-shadow: var(--shadow-raised);
-  display: flex; align-items: center; justify-content: center; perspective: 2400px; transition: height var(--dur-slow) var(--ease-settle); }
+  display: flex; align-items: center; justify-content: center; transition: height var(--dur-slow) var(--ease-settle); }
 .fp-stage__floor { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding-bottom: 28px; box-sizing: border-box; animation: fp-floor-in var(--dur-slow) var(--ease-settle); }
 @keyframes fp-floor-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
-.fp-plan { position: relative; flex: none; width: 625px; height: 348px; transform-style: preserve-3d; transition: transform var(--dur-slow) var(--ease-settle);
+.fp-plan { position: relative; flex: none; width: 625px; height: 348px; transition: transform var(--dur-slow) var(--ease-settle);
   background: #E9EDF3; border-radius: 6px; box-shadow: inset 0 0 0 1px #C9D1DD; }
 .fp-plan--zoom { background: transparent; box-shadow: none; }
 .fp-plan__slab { position: absolute; background: #E9EDF3; border-radius: 6px; box-shadow: inset 0 0 0 1px #C9D1DD; }
 .fp--edit .fp-plan { background-color: #F4F6F9; background-image: linear-gradient(#DDE3EB 1px, transparent 1px), linear-gradient(90deg, #DDE3EB 1px, transparent 1px); background-size: 10px 10px; }
-.fp-room { position: absolute; box-sizing: border-box; padding: 2px 3px; border: 1px solid; border-radius: 4px; display: flex; align-items: center; justify-content: center; text-align: center;
+.fp-room { position: absolute; box-sizing: border-box; padding: 2px 3px; border: 1px solid; border-radius: 2px; display: flex; align-items: center; justify-content: center; text-align: center;
   font: 600 9px/1.15 var(--font-sans); color: #1D2433; cursor: pointer; touch-action: none; overflow: hidden;
   transition: box-shadow var(--dur-fast) var(--ease-settle), background-color var(--dur-fast), transform var(--dur-fast) var(--ease-settle); }
 .fp-room:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; z-index: 2; }
@@ -311,9 +311,30 @@ tr.is-past td { opacity: 0.5; }
 .fp-room--busy { background: #E8F0FE; border-color: #7FA6F0; }
 .fp-room--work { background: #FFF4DB; border-color: #E2B14F; }
 .fp-room--closed { background: #FDE8E8; border-color: #E07A7A; }
-.fp-room--ice { background: #F1F8FD; border: 1.5px solid #8EC3E6; border-radius: 48px; color: #2B5C80; }
-.fp-room--ice::after { content: ""; position: absolute; left: 50%; top: 6%; bottom: 6%; border-left: 1.5px solid rgba(214,70,70,0.55); }
+.fp-room--ice { background: #F3F9FD; border: 1.5px solid #5E89AD; border-radius: 55px; color: #24496A; align-items: flex-start; padding-top: 14px; }
+.fp-room--ice.fp-room--busy { background: #EAF1FE; border-color: #7FA6F0; }
+.fp-room--ice.fp-room--work { background: #FFF7E3; border-color: #E2B14F; }
 .fp-room--ice.fp-room--closed { background: #FDEDED; border-color: #E07A7A; }
+.fp-room--ice .fp-room__name { position: relative; padding: 1px 6px; border-radius: 3px; background: rgba(255,255,255,0.9); }
+/* The rink's lines, in its own box; strokes stay hairline whatever the zoom. */
+.fp-rink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fp-rink * { vector-effect: non-scaling-stroke; fill: none; }
+.fp-rink__red { stroke: rgba(214,70,70,0.55); stroke-width: 1; }
+.fp-rink__red--centre { stroke-width: 2; }
+.fp-rink__blue { stroke: rgba(47,111,228,0.5); stroke-width: 2; }
+.fp-rink__circle { stroke-width: 1; }
+.fp-rink .fp-rink__dot { fill: rgba(214,70,70,0.55); stroke: none; }
+.fp-rink .fp-rink__crease { fill: rgba(47,111,228,0.12); stroke: rgba(214,70,70,0.55); stroke-width: 1; }
+/* The ice level's building under its rooms: slab, exterior walls, stairs, benches. */
+.fp-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.fp-backdrop * { vector-effect: non-scaling-stroke; }
+.fp-backdrop__shell { fill: #EEF1F5; stroke: #3A4558; stroke-width: 2.5; stroke-linejoin: miter; }
+.fp-backdrop__addition { fill: none; stroke: #8A95A8; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.fp-backdrop__stair rect { fill: #FFFFFF; stroke: #8A95A8; stroke-width: 1; }
+.fp-backdrop__stair line { stroke: #B6BFCC; stroke-width: 1; }
+.fp-backdrop__benches { fill: #FFFFFF; stroke: #8A95A8; stroke-width: 1; }
+.fp-backdrop__label { font: 500 32px var(--font-sans); fill: #5D6878; text-anchor: middle; dominant-baseline: central; }
+.fp--edit .fp-backdrop { opacity: 0.45; }
 .fp-room--guess { border-style: dashed; }
 .fp-room--planned { background: repeating-linear-gradient(45deg, #F6F7FA, #F6F7FA 6px, #ECEFF4 6px, #ECEFF4 12px); border-style: dashed; border-color: #B6BFCC; color: #5B6679; }
 .fp-room--moved { box-shadow: 0 0 0 2px var(--info-ink); }
