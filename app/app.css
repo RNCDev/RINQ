@@ -118,7 +118,7 @@ a { color: var(--link); }
 .enter .rq-field { min-width: 0; }
 .enter__go { width: 100%; justify-content: center; }
 
-/* Left side: a navy column over the picture. Club header, next public skate, news, today's and tomorrow's ice, and two ways to help. */
+/* Left side: a navy column over the picture. Club header, news, and today's and tomorrow's ice. */
 .hero__shade { background:
   linear-gradient(90deg, var(--surface-nav) 0, var(--surface-nav) 360px, color-mix(in srgb, var(--surface-nav) 93%, transparent) 440px, color-mix(in srgb, var(--surface-nav) 76%, transparent) 540px, color-mix(in srgb, var(--surface-nav) 48%, transparent) 680px, color-mix(in srgb, var(--surface-nav) 20%, transparent) 840px, transparent 1000px),
   linear-gradient(0deg, color-mix(in srgb, var(--surface-nav) 45%, transparent) 0, transparent 20%); }
@@ -139,14 +139,6 @@ a { color: var(--link); }
 /* Body: sections spaced apart; the ice plan takes what height is left and scrolls. */
 .side__body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-6); padding-top: var(--space-6); }
 
-.side__next { flex: none; position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--space-4) var(--space-7) var(--space-4) var(--space-5); border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); color: var(--on-nav); text-decoration: none; transition: background 150ms ease; }
-.side__next:hover { background: rgba(255, 255, 255, 0.1); }
-.side__next .side__label { margin-bottom: var(--space-1); color: var(--aurora); }
-.side__nextday { font: 500 22px/28px var(--font-display); letter-spacing: -0.01em; }
-.side__nextdate { color: var(--on-nav-muted); }
-.side__nexttime { font-size: 14px; line-height: 20px; color: var(--on-nav-muted); }
-.side__arrow { position: absolute; right: var(--space-5); top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--on-nav-muted); transition: transform 150ms ease, color 150ms ease; }
-.side__next:hover .side__arrow { color: var(--on-nav); transform: translate(3px, -50%); }
 
 .ticker { flex: none; }
 .ticker__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }
@@ -155,13 +147,25 @@ a { color: var(--link); }
 .ticker__nav { display: inline-flex; align-items: center; gap: var(--space-2); font: 400 11px/16px var(--font-mono); color: var(--on-nav-muted); }
 .ticker__nav button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-dot); background: rgba(255, 255, 255, 0.08); color: var(--on-nav); font-size: 16px; line-height: 1; cursor: pointer; }
 .ticker__nav button:hover { background: rgba(255, 255, 255, 0.16); }
-.ticker__window { position: relative; height: 70px; }
-.ticker__item { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; color: var(--on-nav); text-decoration: none; opacity: 0; transform: translateY(8px); transition: opacity 400ms ease, transform 400ms ease; pointer-events: none; }
+.ticker__window { position: relative; height: 128px; overflow: hidden; border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); transition: background 150ms ease; }
+.ticker__window:hover { background: rgba(255, 255, 255, 0.09); }
+.ticker__item { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: var(--space-4); align-items: stretch; padding: var(--space-4); color: var(--on-nav); text-decoration: none; opacity: 0; transform: translateY(8px); transition: opacity 400ms ease, transform 400ms ease; pointer-events: none; }
+.ticker__item--text { grid-template-columns: minmax(0, 1fr); }
 .ticker__item.is-on { opacity: 1; transform: none; pointer-events: auto; }
 .ticker__item:hover .ticker__title { text-decoration: underline; }
+.ticker__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ticker__meta { font-size: 12px; line-height: 16px; color: var(--on-nav-muted); }
-.ticker__title { font: 500 17px/23px var(--font-display); letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-@media (prefers-reduced-motion: reduce) { .ticker__item, .side__next, .side__arrow { transition: none; } }
+.ticker__tag { font-weight: 600; }
+.ticker__tag--public { color: var(--aurora); }
+.ticker__tag--members { color: var(--ice); }
+.ticker__tag--club { color: var(--club-red); }
+.ticker__title { font: 500 17px/22px var(--font-display); letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ticker__summary { font-size: 13px; line-height: 18px; color: var(--on-nav-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ticker__pic { width: 96px; height: 100%; object-fit: cover; border-radius: var(--radius-sm); }
+.ticker__bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--club-red); transform-origin: 0 50%; animation: ticker-fill linear forwards; }
+.ticker__bar.is-paused { animation-play-state: paused; }
+@keyframes ticker-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .ticker__item, .ticker__window { transition: none; } }
 
 .plan { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* The scroll bar sits in the column's right margin, clear of the text. */
@@ -183,13 +187,9 @@ a { color: var(--link); }
 .plan__row.is-done { opacity: 0.55; }
 .plan__row.is-now .plan__time { color: var(--aurora); font-weight: 600; }
 
-/* Footer: two equal buttons. */
-.side__actions { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); padding: var(--space-5) 0 var(--space-6); border-top: 1px solid rgba(255, 255, 255, 0.14); }
-.side__actions .rq-btn { justify-content: center; white-space: nowrap; }
-.side__donate { background: var(--club-red); border-color: var(--club-red); color: #fff; }
-.side__donate:hover { filter: brightness(1.08); }
-.side__ghost { background: transparent; border-color: rgba(255, 255, 255, 0.3); color: var(--on-nav); }
-.side__ghost:hover { background: rgba(255, 255, 255, 0.08); }
+/* Donate: bottom right over the picture, above the credit. */
+.hero__donate { position: absolute; right: var(--space-5); bottom: calc(var(--space-4) + 24px); z-index: 2; background: var(--club-red); border-color: var(--club-red); color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.hero__donate:hover { filter: brightness(1.08); }
 
 @media (max-width: 900px) {
   .welcome { display: flex; flex-direction: column; }
@@ -197,6 +197,7 @@ a { color: var(--link); }
   .hero__img { object-position: 65% 70%; }
   .hero__shade { background: linear-gradient(180deg, transparent 40%, var(--surface-nav)); }
   .hero__credit { right: var(--space-3); bottom: var(--space-2); }
+  .hero__donate { right: var(--space-3); bottom: calc(var(--space-2) + 22px); }
   .welcome__enter { position: relative; order: 1; top: auto; right: auto; width: auto; margin: var(--space-4) var(--space-5) 0; }
   .side { order: 2; position: relative; inset: auto; width: auto; height: auto; padding: var(--space-6) var(--space-5) var(--space-8); border: 0; background: none; }
   .side__body { gap: var(--space-5); }

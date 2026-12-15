@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { sqlClient as sql } from "@/db/client";
-import { addDays, clock, colorOf, timeSpan, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, WEEKDAYS_LONG, weekdayOf, monthDay } from "@/lib/cal";
+import { addDays, clock, colorOf, mondayOf, nowLocal, relativeDay, sheetPart, shortTitle, WEEKDAYS_LONG, weekdayOf, monthDay } from "@/lib/cal";
 import { DEMO_COOKIE, demoCredentials, demoGateOn, demoToken, safeNext, sameText } from "@/lib/demo-gate";
 import { teamWeek, type CalSession } from "@/lib/schedule";
-import { NEWS, nextPublicSkate } from "@/lib/club";
-import { clubOrgId, nextPublicSkateFromDb } from "@/lib/public-skating";
+import { NEWS } from "@/lib/club";
 import { leaveDemo } from "./actions";
 import { EnterForm } from "./welcome/EnterForm";
 import { NewsTicker } from "./welcome/NewsTicker";
@@ -103,10 +102,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   // The hero is also the club's public front page, so it shows to everyone; signed-in visitors get a way in instead of the form.
   const inside = await signedIn();
   const r = await rinkPreview();
-  const { today, minute } = nowLocal();
-  const org = await clubOrgId();
-  const skate = inside && org ? await nextPublicSkateFromDb(org, today, minute) : nextPublicSkate(today, minute);
-  const news = NEWS.slice(0, 5).map((n) => ({ slug: n.slug, title: n.title, tag: n.tag, when: monthDay(n.date) }));
+  const news = NEWS.slice(0, 5).map((n) => ({ slug: n.slug, title: n.title, tag: n.tag, when: monthDay(n.date), summary: n.summary, image: n.image ?? null }));
 
   return (
     <main className="welcome">
@@ -114,6 +110,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="hero__img" src="/hero/wsc-rink-illustrated-bond.jpg" alt="An illustrated, empty Wissahickon rink at dusk, warm light through the far windows" />
         <div className="hero__shade" aria-hidden="true" />
+        <Link href="/donate" className="rq-btn hero__donate">Donate</Link>
         <p className="hero__credit">
           Illustration adapted from a photo by{" "}
           <a href="https://commons.wikimedia.org/wiki/File:Wissahickon_Skating_Club_interior.jpg">Peetlesnumber1</a>,{" "}
@@ -133,22 +130,10 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
         </header>
 
         <div className="side__body">
-          {skate && (
-            <Link href={`/calendar${skate.day === today ? "" : `?start=${skate.day}`}`} className="side__next">
-              <span className="side__label">Next public skate</span>
-              <span className="side__nextday">{relativeDay(skate.day, today)}<span className="side__nextdate">, {monthDay(skate.day)}</span></span>
-              <span className="side__nexttime">{timeSpan(skate.startMin, skate.endMin)} · {inside ? "buy online or at the door" : "tickets at the door"}</span>
-              <span className="side__arrow" aria-hidden="true">→</span>
-            </Link>
-          )}
           <NewsTicker items={news} />
           {r && <IcePlan r={r} />}
         </div>
 
-        <nav className="side__actions" aria-label="Support the club">
-          <Link href="/donate" className="rq-btn side__donate">Donate</Link>
-          <Link href="/calendar#book" className="rq-btn side__ghost">Book a party</Link>
-        </nav>
       </aside>
 
       <div className="welcome__enter">
