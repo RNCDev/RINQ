@@ -175,7 +175,12 @@ async function dataChecks() {
       return g.id;
     };
     const teamA = await group(TAG + " A", kidA), teamB = await group(TAG + " B", kidB);
-    const coachRole = (await sql<{ id: string }[]>`select id from role_type where organization_id = ${org.id} and key = 'program_head'`)[0].id;
+    // Any role that runs a team: the seed has program_head, the demo data has team_owner and team_manager.
+    const [coachRoleRow] = await sql<{ id: string }[]>`select rt.id from role_type rt
+      join role_permission rp on rp.role_type_id = rt.id and rp.permission = 'team.manage'
+      where rt.organization_id = ${org.id} order by (rt.key = 'program_head') desc, rt.key limit 1`;
+    if (!coachRoleRow) throw new Error("no role with team.manage in this organization: load the seed or the demo data first");
+    const coachRole = coachRoleRow.id;
     await sql`insert into role_assignment (organization_id, person_id, role_type_id, scope_group_id, starts_on) values (${org.id}, ${coach}, ${coachRole}, ${teamA}, current_date - 1)`;
     const H = 3600000, day = 24 * H, base = Math.ceil(Date.now() / day) * day + 2 * day; // midnight UTC, two days out
     const at = (ms: number) => new Date(base + ms);
