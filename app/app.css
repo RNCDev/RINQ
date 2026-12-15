@@ -304,16 +304,27 @@ tr.is-past td { opacity: 0.5; }
    slightly small; going back down runs it the other way. */
 .fp-floor { position: absolute; left: 50%; top: var(--space-5); transform: translateX(-50%); }
 .fp-stage--narrow .fp-floor { top: 8px; }
-.fp-floor--in { animation: fp-settle-in var(--dur-slow) var(--ease-settle) both; }
-.fp-floor--out { animation: fp-lift-out var(--dur-slow) var(--ease-settle) both; z-index: 1; }
+/* Going up, the second floor opens out of the stairs (a circle widening from them) as the ice level dims; going down it folds back. */
+.fp-floor--2 { z-index: 1; clip-path: circle(0% at 21.04% 86.81%); transition: clip-path 900ms cubic-bezier(0.7, 0, 0.2, 1); }
+.fp-floor--2.is-on { clip-path: circle(150% at 21.04% 86.81%); }
+.fp-floor--2 .fp-plan { background: var(--surface-card); }
+.fp-floor--1 { transition: opacity 900ms ease, filter 900ms ease; }
+.fp-floor--1:not(.is-on) { opacity: 0.25; filter: grayscale(1); }
 .fp-floor[aria-hidden] { pointer-events: none; }
-.fp-floor--in.fp-floor--up { animation-name: fp-settle-in-up; }
-.fp-floor--out.fp-floor--up { animation-name: fp-lift-out-up; }
-@keyframes fp-settle-in-up { from { opacity: 0; transform: translateX(-50%) translateY(26px) scale(0.96); } to { opacity: 1; transform: translateX(-50%); } }
-@keyframes fp-lift-out-up { from { opacity: 1; transform: translateX(-50%); } to { opacity: 0; transform: translateX(-50%) translateY(-18px) scale(1.02); } }
-@keyframes fp-settle-in { from { opacity: 0; transform: translateX(-50%) translateY(-26px) scale(1.03); } to { opacity: 1; transform: translateX(-50%); } }
-@keyframes fp-lift-out { from { opacity: 1; transform: translateX(-50%); } to { opacity: 0; transform: translateX(-50%) translateY(18px) scale(0.97); } }
-@media (prefers-reduced-motion: reduce) { .fp-floor--in, .fp-floor--out { animation: none; } .fp-floor--out { display: none; } }
+@media (prefers-reduced-motion: reduce) { .fp-floor--1, .fp-floor--2 { transition: none; } }
+/* Upstairs reads as its own floor: the one below faint, a raised slab, crisper walls, violet rooms. */
+.fp-floor--2 .fp-lines--ghost { opacity: 0.4; filter: blur(0.25px); }
+.fp-slab { position: absolute; z-index: 0; border-radius: 2px; background: var(--surface-card); box-shadow: 0 1px 2px rgba(10, 22, 40, 0.12), 0 12px 32px rgba(10, 22, 40, 0.16); }
+.fp-lines--up { filter: drop-shadow(0 0 0.35px #0A1628) drop-shadow(0 0 0.35px #0A1628); }
+.fp-floor--2 .fp-plan .fp-room--ok { background: var(--prog-violet-tint); }
+.fp-stage--up .fp-dot--ok { background: #A77BD6; }
+/* The stairs: a small marker that pulses a few times, and takes you to the other floor. */
+.fp-stairs { position: absolute; z-index: 6; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; padding: 0; border: 2px solid var(--aurora-ink); border-radius: var(--radius-dot); background: var(--surface-card); cursor: pointer; }
+.fp-stairs::after { content: ""; position: absolute; inset: -6px; border: 2px solid var(--aurora-ink); border-radius: var(--radius-dot); animation: fp-ping 1.6s cubic-bezier(0, 0, 0.2, 1) 3; opacity: 0; pointer-events: none; }
+.fp-stairs:hover { background: var(--aurora-ink); }
+.fp-stairs:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+@keyframes fp-ping { from { transform: scale(0.5); opacity: 0.9; } to { transform: scale(1.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fp-stairs::after { animation: none; } }
 .fp-plan { position: absolute; left: 0; top: 0; width: 625px; height: 364px; transform-origin: 0 0; }
 .fp--edit .fp-plan { background-color: #F4F6F9; background-image: linear-gradient(#DDE3EB 1px, transparent 1px), linear-gradient(90deg, #DDE3EB 1px, transparent 1px); background-size: 10px 10px; }
 .fp-room { position: absolute; box-sizing: border-box; padding: 2px 3px; border: 1px solid; border-radius: 2px; display: flex; align-items: center; justify-content: center; text-align: center;

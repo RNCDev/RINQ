@@ -11,13 +11,16 @@ const SNAP = 5;
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 const STATE_TEXT: Record<Room["state"], string> = { closed: "Out of service", work: "Work order", busy: "In use", ok: "Fine" };
 const FLOORS = [{ n: 1 as const, name: "Ice level" }, { n: 2 as const, name: "Second floor" }];
-/** How long the floors take to swap (matches --dur-slow). */
-const SWAP_MS = 420;
+/** The stairs between the floors (the flight beside the Kitchen that comes up by the lounge), in plan units: the second floor opens out of them. */
+const STAIRS = { x: 131.5, y: 316 };
+/** The second floor's footprint, drawn as a raised white slab over the floor below. */
+const SLAB = { x: 121, y: 281, w: 425, h: 82 };
 
 /**
  * The building, one floor at a time, top-down and the column's full width. Each floor is the architects' traced
  * linework (public/facility, from design/plans/trace_floors.py) over its rooms' coloured areas; the second floor shows
- * the rink and east wing greyed beneath it. Switching floors lifts one away as the other settles in.
+ * the floor below faint beneath a raised slab. Going up, the second floor opens out of the stairs as a widening circle;
+ * going down, it folds back into them.
  * Picking a room opens it in a modal (`detail`, rendered by the page for the room in the URL).
  * Edit layout lets staff drag rooms; edits on either floor save together.
  */
@@ -25,8 +28,6 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
   const router = useRouter();
   const selRoom = rooms.find((r) => r.id === selected) ?? null;
   const [floor, setFloor] = useState<1 | 2>(selRoom?.floor ?? 1);
-  const [leaving, setLeaving] = useState<1 | 2 | null>(null);
-  const [dir, setDir] = useState<"up" | "down" | null>(null); // the last switch's way; none before the first
   const [hover, setHover] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
@@ -63,10 +64,7 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
   const pickFloor = (n: 1 | 2) => {
     if (n === floor) return;
     setHover(null);
-    setLeaving(floor);
-    setDir(n > floor ? "up" : "down");
     setFloor(n);
-    window.setTimeout(() => setLeaving((l) => (l === floor ? null : l)), SWAP_MS);
   };
 
   const down = (e: React.PointerEvent, r: Room, resize: boolean) => {
@@ -119,11 +117,18 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
   const unsaved = (n: 1 | 2) => changed.filter((id) => rooms.find((r) => r.id === id)?.floor === n).length;
   const stageH = Math.round(H * fit + (narrow ? 16 : 2 * PAD + LEGEND));
 
-  const plan = (n: 1 | 2, role: "in" | "out") => (
-    <div key={`${n}-${role}`} className={`fp-floor${dir ? ` fp-floor--${role}${dir === "up" ? " fp-floor--up" : ""}` : ""}`} aria-hidden={role === "out" || undefined}
+  // Both floors stay mounted, the second over the first, so the reveal can run either way (and reverse mid-way).
+  const plan = (n: 1 | 2) => {
+    const role = n === floor ? "in" : "out";
+    return (
+    <div key={n} className={`fp-floor fp-floor--${n}${role === "in" ? " is-on" : ""}`} aria-hidden={role === "out" || undefined}
       style={{ width: W * fit, height: H * fit }}>
       <div className="fp-plan" style={{ transform: `scale(${fit})` }} onPointerMove={role === "in" ? move : undefined} onPointerUp={up}>
-        {n === 2 && <img className="fp-lines fp-lines--ghost" src="/facility/second-floor-ghost.svg" alt="" width={W} height={H} draggable={false} />}
+        {n === 2 && <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="fp-lines fp-lines--ghost" src="/facility/second-floor-ghost.svg" alt="" width={W} height={H} draggable={false} />
+          <div className="fp-slab" style={{ left: SLAB.x, top: SLAB.y, width: SLAB.w, height: SLAB.h }} aria-hidden />
+        </>}
         {rooms.filter((r) => r.floor === n).map((r) => {
           const b = box(r);
           const cls = ["fp-room", `fp-room--${r.state}`, r.type === "rink" ? "fp-room--ice" : "", r.guess && !boxes[r.id] ? "fp-room--guess" : "",
@@ -141,10 +146,15 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
           );
         })}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="fp-lines" src={n === 1 ? "/facility/ice-level.svg" : "/facility/second-floor.svg"} alt="" width={W} height={H} draggable={false} />
+        <img className={`fp-lines${n === 2 ? " fp-lines--up" : ""}`} src={n === 1 ? "/facility/ice-level.svg" : "/facility/second-floor.svg"} alt="" width={W} height={H} draggable={false} />
+        {!editing && role === "in" && (
+          <button type="button" className="fp-stairs" style={{ left: STAIRS.x, top: STAIRS.y }} onClick={() => pickFloor(n === 1 ? 2 : 1)}
+            aria-label={n === 1 ? "Take the stairs up to the second floor" : "Take the stairs down to the ice level"} title={n === 1 ? "Stairs up" : "Stairs down"} />
+        )}
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div className={`fp${editing ? " fp--edit" : ""}`}>
@@ -160,9 +170,9 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
       {editing && <p className="small muted fp-hint">Drag a room to move it, drag its corner to resize, double-click to rename. Changes on both floors save together.</p>}
       {error && <p className="small amount--bad" role="alert">{error}</p>}
 
-      <div ref={stage} className={`fp-stage${narrow ? " fp-stage--narrow" : ""}`} style={{ height: `${stageH}px` }} role="tabpanel" aria-label={FLOORS[floor - 1].name}>
-        {leaving !== null && plan(leaving, "out")}
-        {plan(floor, "in")}
+      <div ref={stage} className={`fp-stage${narrow ? " fp-stage--narrow" : ""}${floor === 2 ? " fp-stage--up" : ""}`} style={{ height: `${stageH}px` }} role="tabpanel" aria-label={FLOORS[floor - 1].name}>
+        {plan(1)}
+        {plan(2)}
         <div className="fp-legend" aria-hidden="true">
           <span><i className="fp-dot fp-dot--ok" />Fine</span><span><i className="fp-dot fp-dot--busy" />In use</span>
           <span><i className="fp-dot fp-dot--work" />Work order</span><span><i className="fp-dot fp-dot--closed" />Out of service</span>
