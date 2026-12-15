@@ -64,6 +64,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const kidName = new Map(kids.map((k) => [k.id, k.firstName]));
 
   // Insights (your week only): what's next, a skate at risk, one trip for two kids. Each only when true.
+  // A server component renders once per request, so reading the clock here is fine.
+  // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const next = monday === thisMonday ? upcoming.find((s) => s.status !== "cancelled" && new Date(s.startsAt).getTime() > now) : undefined;
   const whoFor = (s: CalSession) => {

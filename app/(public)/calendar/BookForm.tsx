@@ -29,8 +29,8 @@ export function BookForm({ today }: { today: string }) {
     >
       <h3 className="newslead__title">Request a date</h3>
       <div className="rq-segmented" role="radiogroup" aria-label="What to book">
-        <button type="button" className="rq-segmented__item" role="radio" aria-checked={kind === "party"} aria-selected={kind === "party"} onClick={() => setKind("party")}>Birthday party</button>
-        <button type="button" className="rq-segmented__item" role="radio" aria-checked={kind === "ice"} aria-selected={kind === "ice"} onClick={() => setKind("ice")}>Private ice</button>
+        <button type="button" className="rq-segmented__item" role="radio" aria-checked={kind === "party"} onClick={() => setKind("party")}>Birthday party</button>
+        <button type="button" className="rq-segmented__item" role="radio" aria-checked={kind === "ice"} onClick={() => setKind("ice")}>Private ice</button>
       </div>
       <div className="fields">
         <label className="rq-field"><span className="rq-field__label">Date</span><input className="rq-input" type="date" name="date" min={today} required /></label>

@@ -41,6 +41,7 @@ export default async function MedicalPage({ params, searchParams }: { params: Pr
                 <span className="small">{view.share
                   ? "Coaches can see these medical details on the roster. Each look is recorded."
                   : "Coaches see only that details are on file and to ask the office. Club staff with access can see them; each look is recorded."}</span>
+                {err && <p className="formerror" role="alert">{err}</p>}
                 {shared && <span className="small muted">Saved.</span>}
                 <button className="rq-btn" type="submit">{view.share ? "Stop sharing with coaches" : "Share with coaches"}</button>
               </form>

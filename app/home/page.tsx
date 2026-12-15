@@ -6,7 +6,7 @@ import { catalog } from "@/lib/commerce";
 import { myConversations } from "@/lib/messages";
 import { tryThis } from "@/lib/nav";
 import { can } from "@/lib/rbac";
-import { accounts, clubStats, myRoles, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams, organizationName } from "@/lib/queries";
+import { accounts, clubStats, myRoles, householdPeople, kids, managedTeams, minorsWithoutGuardian, myTeams } from "@/lib/queries";
 import { iceClosures, mySessions, scheduledTeams, teamWeek } from "@/lib/schedule";
 import { facilityCatchUpFor } from "@/lib/facility-data";
 import { requirePerson } from "@/lib/session";
@@ -34,8 +34,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   await catchUpFor(me.id);
   // Locker rooms for the next two weeks (idempotent; usually nothing to do).
   await facilityCatchUpFor(me.id);
-  const [org, roles, teams, family, accts, managed, upcoming, week, household, iced, clubView, admin] = await Promise.all([
-    organizationName(me.organizationId), myRoles(me.id), myTeams(me.id), kids(me.id), accounts(me.id), managedTeams(me.id),
+  const [roles, teams, family, accts, managed, upcoming, week, household, iced, clubView, admin] = await Promise.all([
+    myRoles(me.id), myTeams(me.id), kids(me.id), accounts(me.id), managedTeams(me.id),
     mySessions(me.id, me.organizationId, today, 8), mySessions(me.id, me.organizationId, mondayOf(today), 7), householdPeople(me.id),
     scheduledTeams(me.organizationId, me.id), can(me.id, "club.view"), can(me.id, "roles.manage"),
   ]);
@@ -65,6 +65,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const kidName = new Map(family.map((k) => [k.id, k.firstName]));
   const kidColor = new Map(family.map((k) => [k.id, colorOf(k.division)]));
   const whoFor = (why: string[]) => why.filter((w) => kidName.has(w)).map((w) => kidName.get(w)).join(" and ") || null;
+  // A server component renders once per request, so reading the clock here is fine.
+  // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const next = upcoming.find((s) => s.status !== "cancelled" && new Date(s.startsAt).getTime() > now);
   // "Are you coming?" for the next session is answered on its card; the to-do list asks about the next unanswered one after it.

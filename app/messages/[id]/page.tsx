@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { inbox, myConversations, openConversation } from "@/lib/messages";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../../AppBar";

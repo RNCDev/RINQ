@@ -50,8 +50,8 @@ export function SignupForm() {
         <legend>Who&apos;s skating?</legend>
         <input type="hidden" name="who" value={who} />
         <div className="rq-segmented" role="radiogroup" aria-label="Who's skating">
-          <button type="button" role="radio" aria-checked={who === "me"} aria-selected={who === "me"} className="rq-segmented__item" onClick={() => setWho("me")}>Just me</button>
-          <button type="button" role="radio" aria-checked={who === "family"} aria-selected={who === "family"} className="rq-segmented__item" onClick={() => setWho("family")}>Me and my kids</button>
+          <button type="button" role="radio" aria-checked={who === "me"} className="rq-segmented__item" onClick={() => setWho("me")}>Just me</button>
+          <button type="button" role="radio" aria-checked={who === "family"} className="rq-segmented__item" onClick={() => setWho("family")}>Me and my kids</button>
         </div>
         {who === "family" && (
           <div className="rq-stack">

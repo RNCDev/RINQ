@@ -41,8 +41,9 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
   const box = (r: Room): Box => boxes[r.id] ?? r;
   const changed = Object.keys(boxes);
 
-  // A room picked from a link brings its floor.
-  useEffect(() => { if (selRoom) setFloor(selRoom.floor); }, [selRoom?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A room picked from a link brings its floor (adjusted while rendering, not in an effect).
+  const [shownRoom, setShownRoom] = useState(selRoom?.id);
+  if (selRoom?.id !== shownRoom) { setShownRoom(selRoom?.id); if (selRoom) setFloor(selRoom.floor); }
 
   // The room's modal follows the URL: open while a room is picked and its details have come.
   useEffect(() => {

@@ -193,7 +193,6 @@ export async function setMapping(viewerId: string, key: string, account: string)
   if (!org) return "notfound";
   if (!Object.hasOwn(DEFAULTS, key)) return "invalid";
   const name = account.trim();
-  // eslint-disable-next-line no-control-regex
   if (name.length < 1 || name.length > 100 || name.includes(":") || /^[=+\-@]/.test(name) || /[\u0000-\u001f\u007f]/.test(name)) return "invalid";
   const k = key as Key;
   await sql.begin(async (tx) => {

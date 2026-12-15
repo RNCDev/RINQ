@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 type Item = { slug: string; title: string; tag: string; when: string; summary: string; image: string | null };
 
@@ -12,11 +12,13 @@ const FALLBACK: Record<string, string> = { Public: "/club/public-skating.jpg", M
  * One story at a time: a picture, the headline and its first lines, changing when the thin bar under it
  * fills (so a pause holds both). Stops while hovered or focused, and for reduced motion.
  */
+const REDUCE = "(prefers-reduced-motion: reduce)";
+const onMotionChange = (f: () => void) => { const q = matchMedia(REDUCE); q.addEventListener("change", f); return () => q.removeEventListener("change", f); };
+
 export function NewsTicker({ items }: { items: Item[] }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [still, setStill] = useState(false);
-  useEffect(() => setStill(window.matchMedia("(prefers-reduced-motion: reduce)").matches), []);
+  const still = useSyncExternalStore(onMotionChange, () => matchMedia(REDUCE).matches, () => false);
   if (!items.length) return null;
   const go = (d: number) => setI((n) => (n + d + items.length) % items.length);
 

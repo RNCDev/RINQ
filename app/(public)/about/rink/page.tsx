@@ -23,7 +23,7 @@ export default function Rink() {
             <Link className="rq-btn" href="/news/phase-ii-capital-campaign">Read the announcement</Link>
           </div>
 
-          <h2>What's in the building</h2>
+          <h2>What&rsquo;s in the building</h2>
           <ul>
             <li>One sheet of ice, often split into east and west halves</li>
             <li>The upstairs Members Lounge, with kitchen, TV area and sound system: home of our birthday parties</li>

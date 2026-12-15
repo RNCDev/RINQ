@@ -13,7 +13,11 @@ pnpm db:migrate
 pnpm db:seed        # demo data (Alex, Pat, Jordan)
 # or: pnpm db:import  # the real TeamSnap export, local only (data/private/)
 pnpm dev            # http://localhost:3000
+pnpm typecheck      # TypeScript 7
+pnpm lint           # ESLint with the Next.js rules
 ```
+
+`typescript` in package.json is an alias for TypeScript 6, because typescript-eslint needs its compiler API; `tsc` and `next build` run TypeScript 7 from `@typescript/native`.
 
 The site opens on a development-only **log in as** page: pick a persona and you see the club as them. The personas come from `data/private/personas.json` if it exists (real people, git-ignored, for use with `db:import`), otherwise from `data/personas.example.json` (the demo seed). There are no passwords; real sign-in will use Better Auth. Log in as is switched off in production unless `RINQ_DEV_LOGIN=1` is set.
 
