@@ -7,6 +7,7 @@ import { DEMO_COOKIE, demoCredentials, demoGateOn, demoToken, safeNext, sameText
 import { teamWeek, type CalSession } from "@/lib/schedule";
 import { NEWS, nextPublicSkate } from "@/lib/club";
 import { clubOrgId, nextPublicSkateFromDb } from "@/lib/public-skating";
+import { leaveDemo } from "./actions";
 import { EnterForm } from "./welcome/EnterForm";
 import { NewsTicker } from "./welcome/NewsTicker";
 
@@ -158,6 +159,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
               <p className="small muted">Pick up where you left off, or look around the club&apos;s public pages.</p>
             </div>
             <Link className="rq-btn rq-btn--primary enter__go" href={next}>Continue to the demo</Link>
+            <form action={leaveDemo}><button className="rq-btn rq-btn--quiet enter__go" type="submit">Leave the demo</button></form>
           </div>
         ) : (
           <EnterForm next={next} />

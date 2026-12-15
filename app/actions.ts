@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { person } from "@/db/schema";
 import { demoReloadAllowed, loadDemo } from "@/lib/demo-data";
 import { devLoginEnabled, SESSION_COOKIE } from "@/lib/session";
+import { DEMO_COOKIE } from "@/lib/demo-gate";
 
 export async function logInAs(formData: FormData) {
   if (!devLoginEnabled()) throw new Error("Dev login is turned off.");
@@ -26,4 +27,12 @@ export async function resetDemo() {
 export async function logOut() {
   (await cookies()).delete(SESSION_COOKIE);
   redirect("/login");
+}
+
+/** Signs out of the person and of the demo itself (the WissDemo sign-in), back to the front page. */
+export async function leaveDemo() {
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
+  jar.delete(DEMO_COOKIE);
+  redirect("/");
 }
