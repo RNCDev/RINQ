@@ -1,13 +1,18 @@
 """
-Traces the ice level from kd2 architects' sheet A1.0 (2023 roof deck and lift set, filed with the Chestnut Hill
-Community Association) into public/facility/ice-level.svg, on the floor plan's 625 x 348 grid.
+Traces both floors from kd2 architects' sheet A1.0 (2023 roof deck and lift set, filed with the Chestnut Hill
+Community Association) onto the floor plan's 625 x 364 grid:
 
-The sheet is vector, drawn in CAD layers. This keeps only the building's linework from the "Key plan - ice level"
+    public/facility/ice-level.svg           the ice level's linework
+    public/facility/second-floor.svg        the second floor's linework
+    public/facility/second-floor-ghost.svg  what shows through from below: the rink, the east wing, the shell
+
+The sheet is vector, drawn in CAD layers. This keeps only the building's linework from the two key plans
 (walls, columns, doors, windows, stairs, casework, the rink) and drops annotations, dimensions and the title block.
+The second floor's key plan sits 431.3 pt above the ice level's on the sheet, at the same scale.
 
     python3 -m venv /tmp/v && /tmp/v/bin/pip install pymupdf
     curl -sLo /tmp/roofdeck.pdf https://www.chestnuthill.org/docs/2023_1214-Plans_RoofDeck-052-23-01.pdf
-    /tmp/v/bin/python design/plans/trace_ice_level.py /tmp/roofdeck.pdf
+    /tmp/v/bin/python design/plans/trace_floors.py /tmp/roofdeck.pdf
 
 Plan units match lib/facility-plan.ts: units = (pt - X0) * S + O, with pt the sheet's PDF points.
 """
@@ -16,9 +21,12 @@ import sys
 
 import pymupdf
 
-KEY = pymupdf.Rect(948, 516, 1512, 852)  # the key plan on the sheet, in points
+KEY = pymupdf.Rect(948, 516, 1512, 852)  # the ice level's key plan on the sheet, in points
+UP = 431.3  # how far above it the second floor's key plan sits
+BAND_Y = 756.0  # second floor rooms start south of here (ice-level points); north of it is open to the rink
+EAST_X = 1438.0  # the east wing starts east of here
 X0, Y0, S, OX, OY = 970.08, 542.88, 1.14583, 6, 6
-W, H = 625, 348
+W, H = 625, 364
 # The rink's lines, in points: centre line, blue lines, goal lines; faceoff and centre circles.
 CENTRE_X, BLUE_X, GOAL_X = 1206.5, (1155.5, 1257.0), (1048.2, 1364.7)
 FACEOFF = [(1094.0, 614.5), (1094.0, 725.5), (1319.0, 614.5), (1319.0, 725.5)]
@@ -27,6 +35,7 @@ CENTRE = (1206.5, 670.0)
 LAYERS = {  # CAD layer -> our class
     "AX-Wall": "wall", "A-Wall": "wall", "AX-Wall-Abov": "above", "S-COLS": "col", "AX-Door": "door",
     "AX-Glaz": "glaz", "AX-Glaz-Mull": "glaz", "AX-Stair": "stair", "AX-Case-Flor": "case", "AX-Flor": "rink",
+    "A-Door": "door", "A-Glaz": "glaz", "A-Stair": "stair",
 }
 STYLE = {
     "wall": 'fill="none" stroke="#1F2A3A" stroke-width="0.9" stroke-linecap="square"',
@@ -41,12 +50,17 @@ STYLE = {
     "redline": 'fill="none" stroke="#D64646" stroke-opacity="0.75" stroke-width="1.2"',
     "blue": 'fill="none" stroke="#2F6FE4" stroke-opacity="0.7" stroke-width="1.2"',
     "bluecircle": 'fill="none" stroke="#2F6FE4" stroke-opacity="0.7" stroke-width="0.55"',
+    "ghost": 'fill="none" stroke="#B9C1CD" stroke-width="0.6"',
+    "ghostwall": 'fill="none" stroke="#B9C1CD" stroke-width="0.9"',
 }
 ORDER = ["case", "stair", "door", "glaz", "above", "rink", "red", "redline", "blue", "bluecircle", "wall", "col"]
 
 
+DY = 0.0  # added to y while tracing the second floor, to land it on the ice level's coordinates
+
+
 def u(x, y):
-    return f"{(x - X0) * S + OX:.1f} {(y - Y0) * S + OY:.1f}"
+    return f"{(x - X0) * S + OX:.1f} {(y + DY - Y0) * S + OY:.1f}"
 
 
 def path(items):
@@ -85,28 +99,55 @@ def rink_class(r):
     return "rink"
 
 
-def main(pdf):
-    page = pymupdf.open(pdf)[0]
-    out = {k: [] for k in STYLE}
+def drawings(page, region):
+    """The key plan's drawings on our layers, with their class."""
     for d in page.get_drawings():
         r = d["rect"]
-        if not (r.x1 >= KEY.x0 and r.x0 <= KEY.x1 and r.y1 >= KEY.y0 and r.y0 <= KEY.y1):
+        if not (r.x1 >= region.x0 and r.x0 <= region.x1 and r.y1 >= region.y0 and r.y0 <= region.y1):
             continue
         cls = LAYERS.get((d.get("layer") or "").split("|")[-1])
-        if not cls:
-            continue
-        if cls == "rink":
-            cls = rink_class(r)
-        out[cls].append(path(d["items"]))
-    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">',
-           "<!-- Traced from kd2 architects, sheet A1.0, key plan - ice level (design/plans/trace_ice_level.py). -->"]
-    for k in ORDER:
-        if out[k]:
+        if cls:
+            yield d, cls
+
+
+def write(name, out, note):
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">', f"<!-- {note} -->"]
+    for k in ORDER + ["ghost", "ghostwall"]:
+        if out.get(k):
             svg.append(f'<path {STYLE[k]} d="{"".join(out[k])}"/>')
     svg.append("</svg>")
-    with open("public/facility/ice-level.svg", "w") as f:
+    with open(f"public/facility/{name}.svg", "w") as f:
         f.write("\n".join(svg) + "\n")
-    print({k: len(v) for k, v in out.items() if v})
+    print(name, {k: len(v) for k, v in out.items() if v})
+
+
+def main(pdf):
+    global DY
+    page = pymupdf.open(pdf)[0]
+    ice, ghost = {k: [] for k in STYLE}, {k: [] for k in STYLE}
+    for d, cls in drawings(page, KEY):
+        r = d["rect"]
+        if cls == "rink":
+            cls = rink_class(r)
+            ghost["ghost"].append(path(d["items"]))
+        elif cls == "wall" and (r.x0 + r.x1) / 2 > EAST_X:
+            ghost["ghostwall"].append(path(d["items"]))
+        ice[cls].append(path(d["items"]))
+    write("ice-level", ice, "Traced from kd2 architects, sheet A1.0, key plan - ice level (design/plans/trace_floors.py).")
+
+    DY = UP
+    second = {k: [] for k in STYLE}
+    for d, cls in drawings(page, pymupdf.Rect(KEY.x0, KEY.y0 - UP, KEY.x1, KEY.y1 - UP)):
+        r = d["rect"]
+        cy = (r.y0 + r.y1) / 2 + UP
+        if cls in ("rink", "case"):
+            continue  # the rink and bleachers are the ice level's, shown greyed from below
+        if cls == "wall" and cy < BAND_Y:
+            ghost["ghostwall"].append(path(d["items"]))  # the arena's shell, rising past the second floor
+        elif cy >= BAND_Y and (r.x0 + r.x1) / 2 < EAST_X + 6:
+            second[cls].append(path(d["items"]))
+    write("second-floor", second, "Traced from kd2 architects, sheet A1.0, key plan - second floor (design/plans/trace_floors.py).")
+    write("second-floor-ghost", ghost, "The ice level under the second floor: rink, east wing and shell, greyed.")
 
 
 if __name__ == "__main__":

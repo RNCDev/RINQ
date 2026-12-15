@@ -94,7 +94,7 @@ Zamboni room [zamboni_room], Mechanical room [mechanical], Lounge 206 [lounge], 
 203 and 208 [storage], Accessible WC 201 [restroom], Club locker room and Roof deck [planned].
 
 Each room's drawing lives in `space.attributes`: `{"floor": 1|2, "x", "y", "w", "h", "guess": bool,
-"planned": bool}` in plan units (the mockup's 625 × 348 grid). Spaces without a position aren't drawn.
+"planned": bool}` in plan units (the mockup's 625 × 364 grid). Spaces without a position aren't drawn.
 
 ## Behaviour
 

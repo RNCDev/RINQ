@@ -274,12 +274,11 @@ tr.is-past td { opacity: 0.5; }
 .downloads { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 @media (max-width: 720px) { .maprow { grid-template-columns: 1fr; } }
 
-/* Facility: both floors in isometric 3D, side by side. Rooms sit on a 625 × 348 slab; Edit layout flattens it. */
+/* Facility: one floor at a time, top-down, the column's width. Rooms sit on a 625 × 364 grid under the traced linework. */
 /* Facility: one floor at a time on a raised stage, the floor's rooms (or the chosen room) in a rail beside it. */
 .fp { display: flex; flex-direction: column; gap: var(--space-4); }
 .fp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .fp-hint { margin: 0; }
-.fp-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--aside-w); gap: var(--space-6); align-items: start; }
 
 .fp-tabs { position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-control); background: var(--surface-track); }
 .fp-tabs__ind { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 6px; background: var(--surface-card); box-shadow: 0 0 0 1px var(--card-border), 0 1px 2px rgba(14,23,38,0.08);
@@ -291,14 +290,22 @@ tr.is-past td { opacity: 0.5; }
 .fp-tabs__count { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; background: var(--warn-tint); color: var(--warn-ink); font: 600 11px/20px var(--font-sans); text-align: center; }
 .fp-tabs__unsaved { font: 600 11px/1 var(--font-sans); color: var(--info-ink); }
 
-.fp-stage { position: relative; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-card); border: 1px solid var(--card-border); box-shadow: var(--shadow-raised);
-  display: flex; align-items: center; justify-content: center; transition: height var(--dur-slow) var(--ease-settle); }
-.fp-stage__floor { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding-bottom: 28px; box-sizing: border-box; animation: fp-floor-in var(--dur-slow) var(--ease-settle); }
-@keyframes fp-floor-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
-.fp-plan { position: relative; flex: none; width: 625px; height: 348px; transition: transform var(--dur-slow) var(--ease-settle);
-  background: #E9EDF3; border-radius: 6px; box-shadow: inset 0 0 0 1px #C9D1DD; }
-.fp-plan--zoom { background: transparent; box-shadow: none; }
-.fp-plan__slab { position: absolute; background: #E9EDF3; border-radius: 6px; box-shadow: inset 0 0 0 1px #C9D1DD; }
+.fp-stage { position: relative; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-card); border: 1px solid var(--card-border); box-shadow: var(--shadow-raised); }
+/* One floor at a time. Switching lifts the old floor away (it fades and rises) as the new one settles in from below,
+   slightly small; going back down runs it the other way. */
+.fp-floor { position: absolute; left: 50%; top: var(--space-5); transform: translateX(-50%); }
+.fp-stage--narrow .fp-floor { top: 8px; }
+.fp-floor--in { animation: fp-settle-in var(--dur-slow) var(--ease-settle) both; }
+.fp-floor--out { animation: fp-lift-out var(--dur-slow) var(--ease-settle) both; z-index: 1; }
+.fp-floor[aria-hidden] { pointer-events: none; }
+.fp-floor--in.fp-floor--up { animation-name: fp-settle-in-up; }
+.fp-floor--out.fp-floor--up { animation-name: fp-lift-out-up; }
+@keyframes fp-settle-in-up { from { opacity: 0; transform: translateX(-50%) translateY(26px) scale(0.96); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes fp-lift-out-up { from { opacity: 1; transform: translateX(-50%); } to { opacity: 0; transform: translateX(-50%) translateY(-18px) scale(1.02); } }
+@keyframes fp-settle-in { from { opacity: 0; transform: translateX(-50%) translateY(-26px) scale(1.03); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes fp-lift-out { from { opacity: 1; transform: translateX(-50%); } to { opacity: 0; transform: translateX(-50%) translateY(18px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .fp-floor--in, .fp-floor--out { animation: none; } .fp-floor--out { display: none; } }
+.fp-plan { position: absolute; left: 0; top: 0; width: 625px; height: 364px; transform-origin: 0 0; }
 .fp--edit .fp-plan { background-color: #F4F6F9; background-image: linear-gradient(#DDE3EB 1px, transparent 1px), linear-gradient(90deg, #DDE3EB 1px, transparent 1px); background-size: 10px 10px; }
 .fp-room { position: absolute; box-sizing: border-box; padding: 2px 3px; border: 1px solid; border-radius: 2px; display: flex; align-items: center; justify-content: center; text-align: center;
   font: 600 9px/1.15 var(--font-sans); color: #1D2433; cursor: pointer; touch-action: none; overflow: hidden;
@@ -319,12 +326,13 @@ tr.is-past td { opacity: 0.5; }
 /* The ice level's traced linework sits over the rooms' coloured areas; the walls are the rooms' edges. */
 .fp-lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; user-select: none; }
 .fp--edit .fp-lines { opacity: 0.5; }
-.fp-plan--traced .fp-room { border-color: transparent; border-radius: 0; }
-.fp-plan--traced .fp-room--guess, .fp-plan--traced .fp-room--planned { border-color: #9AA4B2; }
-.fp-plan--traced .fp-room--ice { border-radius: 58px; }
+.fp-lines--ghost { z-index: 0; }
+.fp-plan .fp-room { border-color: transparent; border-radius: 0; }
+.fp-plan .fp-room--guess, .fp-plan .fp-room--planned { border-color: #9AA4B2; }
+.fp-plan .fp-room--ice { border-radius: 58px; }
 /* Labels read above the walls (rooms don't stack on their own, so the label joins the plan's stacking). */
-.fp-plan--traced .fp-room__name { position: relative; z-index: 5; padding: 0 2px; border-radius: 2px; background: rgba(255,255,255,0.82); }
-.fp-plan--traced .fp-room__name:empty { display: none; }
+.fp-plan .fp-room__name { position: relative; z-index: 5; padding: 0 2px; border-radius: 2px; background: rgba(255,255,255,0.82); }
+.fp-plan .fp-room__name:empty { display: none; }
 .fp-room--guess { border-style: dashed; }
 .fp-room--planned { background: repeating-linear-gradient(45deg, #F6F7FA, #F6F7FA 6px, #ECEFF4 6px, #ECEFF4 12px); border-style: dashed; border-color: #B6BFCC; color: #5B6679; }
 .fp-room--moved { box-shadow: 0 0 0 2px var(--info-ink); }
@@ -340,12 +348,12 @@ tr.is-past td { opacity: 0.5; }
   background: var(--surface-card); font: 500 18px/24px var(--font-display); letter-spacing: -0.01em; border-bottom: 1px solid var(--line); }
 .fp-rail__head .muted { font: 400 13px var(--font-sans); }
 .fp-list { list-style: none; margin: 0; padding: var(--space-2); }
-.fp-list__item { width: 100%; display: flex; align-items: center; gap: var(--space-2); padding: 9px var(--space-3); border: 0; border-radius: var(--radius-sm); background: none;
+.fp-list__item { box-sizing: border-box; width: 100%; display: flex; text-decoration: none; align-items: center; gap: var(--space-2); padding: 9px var(--space-3); border: 0; border-radius: var(--radius-sm); background: none;
   color: var(--ink); font: 500 14px/20px var(--font-sans); text-align: left; cursor: pointer; transition: background-color var(--dur-fast); }
 .fp-list__item.is-hover, .fp-list__item:hover { background: var(--surface-sunken); }
 .fp-list__item.is-sel { background: #E8F0FE; }
 .fp-list__item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.fp-list__state { font-size: 12px; color: var(--ink-muted); }
+.fp-list__state { margin-left: auto; flex: none; white-space: nowrap; font-size: 12px; color: var(--ink-muted); }
 .fp-rail__detail { animation: fp-detail-in var(--dur-base) var(--ease-settle); }
 @keyframes fp-detail-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
 .fp-back { display: block; width: 100%; padding: var(--space-3) var(--space-5); border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--link);
@@ -367,11 +375,9 @@ tr.is-past td { opacity: 0.5; }
 .fp-today .fp-when { min-width: 7.5em; font-size: 12px; color: var(--ink-muted); }
 .fp-more { margin-top: var(--space-4); }
 @media (max-width: 1100px) {
-  .fp-body { grid-template-columns: minmax(0, 1fr); }
   .fp-rail { position: static; max-height: none; }
 }
 .fp-stage--narrow .fp-legend { display: none; }
-.fp-stage--narrow .fp-stage__floor { padding-bottom: 0; }
 .fp-when { min-width: 9em; }
 .fp-inline { flex-wrap: wrap; gap: var(--space-2); }
 .fp-inline .rq-input { width: auto; min-width: 8em; }
@@ -537,3 +543,23 @@ a.tl__blk:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px curre
 .tabhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-height: 20px; }
 
 .fp-tabcard { max-width: 720px; }
+/* Facility: Plan | Rooms | Work orders, as links (the view is in the URL). */
+.fp-views { margin-bottom: var(--space-5); }
+.fp-rooms { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.fp-rooms__main { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.fp-rooms__summary { padding: 0; }
+.fp-rooms .fp-rail { position: sticky; top: var(--space-5); }
+@media (max-width: 900px) { .fp-rooms { grid-template-columns: minmax(0, 1fr); } .fp-rooms .fp-rail { position: static; max-height: 320px; } }
+/* A room picked on the plan: its day and work orders, over the plan. */
+.fp-modal { width: min(520px, calc(100vw - 32px)); max-height: min(80vh, 720px); padding: 0; border: 1px solid var(--card-border); border-radius: var(--radius-md);
+  background: var(--surface-card); color: var(--ink); box-shadow: var(--shadow-overlay); overflow: auto; }
+.fp-modal[open] { animation: fp-modal-in var(--dur-base) var(--ease-settle); }
+.fp-modal::backdrop { background: rgba(14,23,38,0.32); }
+@keyframes fp-modal-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.fp-modal__body { position: relative; }
+.fp-modal__x { position: absolute; top: var(--space-3); right: var(--space-3); width: 36px; height: 36px; border: 0; border-radius: var(--radius-control); background: none;
+  font-size: 22px; line-height: 1; color: var(--ink-muted); cursor: pointer; }
+.fp-modal__x:hover { background: var(--surface-sunken); color: var(--ink); }
+.fp-modal__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-4) var(--space-5) var(--space-5); border-top: 1px solid var(--line); }
+@media (max-width: 640px) { .fp-modal { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: var(--radius-md) var(--radius-md) 0 0; } }
+@media (prefers-reduced-motion: reduce) { .fp-modal[open] { animation: none; } }

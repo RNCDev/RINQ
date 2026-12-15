@@ -5,7 +5,8 @@ import { wallTime } from "@/lib/facility";
 import { requirePerson } from "@/lib/session";
 
 const str = (f: FormData, k: string) => (typeof f.get(k) === "string" ? String(f.get(k)) : "");
-const back = (room: string, q: string) => redirect(`/facility?${new URLSearchParams({ ...(room ? { room } : {}), ...Object.fromEntries(new URLSearchParams(q)) })}`, RedirectType.replace);
+// Back to the room in the Rooms tab, where these forms live.
+const back = (room: string, q: string) => redirect(`/facility?${new URLSearchParams({ ...(room ? { view: "rooms", room } : {}), ...Object.fromEntries(new URLSearchParams(q)) })}`, RedirectType.replace);
 
 export async function reportAction(f: FormData) {
   const me = await requirePerson();

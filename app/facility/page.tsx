@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { facilityCatchUpFor, facilityView, type RoomPanel } from "@/lib/facility-data";
+import { facilityCatchUpFor, facilityView, workOrders, type Room, type RoomPanel } from "@/lib/facility-data";
 import { organizationName } from "@/lib/queries";
 import { requirePerson } from "@/lib/session";
 import { AppBar } from "../AppBar";
@@ -10,6 +10,8 @@ import { FloorPlan } from "./FloorPlan";
 import { WO_STATUS } from "./labels";
 import { CloseConfirm } from "./CloseConfirm";
 import { SubTabs } from "../SubTabs";
+import { WorkOrderTable } from "./work-orders/Table";
+import { RoomModalLinks } from "./RoomModalLinks";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +20,7 @@ const STATE: Record<string, { text: string; badge: string }> = {
   busy: { text: "In use", badge: "rq-badge--info" }, ok: { text: "Fine", badge: "rq-badge--ok" },
 };
 
-type Q = { room?: string; reported?: string; closed?: string; reopened?: string; logged?: string; locker?: string; error?: string };
+type Q = { view?: string; room?: string; reported?: string; closed?: string; reopened?: string; logged?: string; locker?: string; error?: string };
 
 function flash(q: Q): { tone: "ok" | "warn"; title: string; text?: string } | null {
   if (q.reported) return { tone: "ok", title: `Work order #${q.reported} opened`, text: "Facilities staff will see it on the work orders list." };
@@ -42,32 +44,92 @@ const localNow = (tz: string, plusHours = 0) => {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
 
+type View = "plan" | "rooms" | "work";
+const FLOOR_NAME: Record<number, string> = { 1: "Ice level", 2: "Second floor" };
+// Rooms that need someone first, then the rest by name.
+const RANK: Record<Room["state"], number> = { closed: 0, work: 1, busy: 2, ok: 3 };
+
+/**
+ * The building in three tabs: the plan (both floors, full width; a room opens in a modal), the rooms (each one's
+ * today, work orders, equipment, lockers, report and close), and, for staff, the work orders. The tab is in the URL
+ * (?view=), so actions come back to it.
+ */
 export default async function FacilityPage({ searchParams }: { searchParams: Promise<Q> }) {
   const me = await requirePerson();
   const q = await searchParams;
   await facilityCatchUpFor(me.id);
   const v = await facilityView(me.id, q.room);
   if (!v) notFound();
-  const org = await organizationName(me.organizationId);
+  const view: View = q.view === "rooms" || (q.view === "work" && v.canManage) ? q.view : "plan";
+  const [org, orders] = await Promise.all([organizationName(me.organizationId), view === "work" ? workOrders(me.id) : null]);
   const note = flash(q);
   const p = v.panel;
+  const roomQ = p ? `&room=${p.room.id}` : "";
+  const tabs: { id: View; label: string; href: string; count?: number }[] = [
+    { id: "plan", label: "Plan", href: "/facility" },
+    { id: "rooms", label: "Rooms", href: `/facility?view=rooms${roomQ}`, count: v.rooms.length },
+    ...(v.canManage ? [{ id: "work" as const, label: "Work orders", href: "/facility?view=work", count: v.openWorkOrders }] : []),
+  ];
 
   return (
     <>
       <AppBar who={me} current="facility" />
       <main className="page">
         <PageHead eyebrow={`${org} · Facility`} title="The building"
-          sub="Pick a room on the plan or in the list to see what's on today, its work orders and its equipment.">
-          {v.canManage && <Link className="rq-btn" href="/facility/work-orders">{`Work orders${v.openWorkOrders ? ` (${v.openWorkOrders} open)` : ""}`}</Link>}
+          sub="Pick a room on the plan to see what's on today and its work orders. Rooms has each room's equipment, lockers and reports.">
           <Link className="rq-btn" href="/facility/report">Report a problem</Link>
         </PageHead>
 
         {note && <div className="insights"><Insight tone={note.tone} icon={note.tone === "ok" ? "spark" : "alert"} eyebrow="Facility" title={note.title} text={note.text} /></div>}
 
-        <FloorPlan rooms={v.rooms} selected={p?.room.id ?? null} canEdit={v.canManage}
-          detail={p ? <RoomSummary p={p} canManage={v.canManage} /> : null} />
+        <nav className="rq-tabs subtabs__list fp-views" aria-label="Facility">
+          {tabs.map((t) => (
+            <Link key={t.id} className="rq-tab" href={t.href} aria-current={view === t.id ? "page" : undefined} scroll={false}>
+              {t.label}
+              {t.count ? <span className={`subtabs__count${t.id === "work" ? " subtabs__count--warn" : ""}`}>{t.count}</span> : null}
+            </Link>
+          ))}
+        </nav>
 
-        {p && <Panel p={p} canManage={v.canManage} tz={v.tz} />}
+        {view === "plan" && (
+          <FloorPlan rooms={v.rooms} selected={p?.room.id ?? null} canEdit={v.canManage}
+            detail={p ? <><RoomSummary p={p} canManage={v.canManage} /><RoomModalLinks id={p.room.id} canClose={v.canManage && !p.room.planned} /></> : null} />
+        )}
+
+        {view === "rooms" && (
+          <div className="fp-rooms">
+            <nav className="fp-rail" aria-label="Rooms">
+              {[1, 2].map((n) => {
+                const list = v.rooms.filter((r) => r.floor === n).sort((a, b) => (a.planned === b.planned ? 0 : a.planned ? 1 : -1) || RANK[a.state] - RANK[b.state] || a.name.localeCompare(b.name));
+                return (
+                  <div key={n}>
+                    <div className="fp-rail__head"><span>{FLOOR_NAME[n]}</span><span className="muted">{list.length} rooms</span></div>
+                    <ul className="fp-list">
+                      {list.map((r) => (
+                        <li key={r.id}>
+                          <Link className={`fp-list__item${p?.room.id === r.id ? " is-sel" : ""}`} href={`/facility?view=rooms&room=${r.id}`} scroll={false}
+                            aria-current={p?.room.id === r.id ? "true" : undefined}>
+                            <i className={`fp-dot fp-dot--${r.planned ? "planned" : r.state}`} aria-hidden />
+                            <span className="grow">{r.name}</span>
+                            <span className="fp-list__state">{r.planned ? "Planned" : STATE[r.state].text}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </nav>
+            <div className="fp-rooms__main">
+              {p ? <>
+                <div className="rq-card fp-rooms__summary"><RoomSummary p={p} canManage={v.canManage} /></div>
+                <Panel p={p} canManage={v.canManage} tz={v.tz} />
+              </> : <div className="rq-card"><span className="empty">Pick a room to see what&apos;s on today, its work orders and its equipment.</span></div>}
+            </div>
+          </div>
+        )}
+
+        {view === "work" && orders && <div className="section"><WorkOrderTable rows={orders} /></div>}
       </main>
     </>
   );
@@ -77,8 +139,7 @@ function Panel({ p, canManage, tz }: { p: RoomPanel; canManage: boolean; tz: str
   const r = p.room;
   const lockers = canManage && p.lockerRows.length > 0 && p.lockerRooms.length > 0;
   return (
-    <section className="section fp-more" id="room" aria-labelledby="room-more">
-      <div className="section__head"><h2 id="room-more" className="section__title">{r.name}</h2></div>
+    <section className="section fp-more" id="room" aria-label={`${r.name}: equipment and actions`}>
       <SubTabs label={r.name} tabs={[
         { id: "equipment", label: "Equipment", count: p.equipment.length },
         ...(lockers ? [{ id: "lockers", label: "Locker rooms", count: p.lockerRows.length }] : []),

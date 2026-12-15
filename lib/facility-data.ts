@@ -17,12 +17,12 @@ import { can } from "./rbac";
 type Tx = postgres.Sql | postgres.TransactionSql;
 type Frag = postgres.PendingQuery<postgres.Row[]>;
 const isId = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
-const GRID = { w: 625, h: 348 };
+const GRID = { w: 625, h: 364 };
 /** This client (shared with Drizzle) takes timestamps as strings. */
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
 
 // ---------------------------------------------------------------------------------------------
-// The building. Positions are on the floor plan's 625 × 348 grid, from the kd2 architects plan
+// The building. Positions are on the floor plan's 625 × 364 grid, from the kd2 architects plan
 // sets (2023 roof deck, 2024 locker room addition); `guess` marks rooms those plans don't label.
 
 const TYPES: Record<string, string> = {
@@ -56,11 +56,13 @@ export const ROOMS: RoomDef[] = [
   { name: "Locker room 107", type: "locker_room", floor: 1, ...kp(2040, 723, 2230, 890), capacity: 25 },
   { name: "Zamboni room", type: "zamboni_room", floor: 1, ...kp(2040, 890, 2320, 1046) },
   { name: "Mechanical room", type: "mechanical", floor: 1, ...kp(2040, 1168, 2255, 1312), guess: true },
-  { name: "Accessible WC 201", type: "restroom", floor: 2, x: 123, y: 270, w: 77, h: 30 },
-  { name: "Storage 203", type: "storage", floor: 2, x: 123, y: 302, w: 77, h: 44 },
-  { name: "Lounge 206", type: "lounge", floor: 2, x: 202, y: 270, w: 168, h: 76, capacity: 80 },
-  { name: "Kitchen", type: "kitchen", floor: 2, x: 372, y: 270, w: 58, h: 76, guess: true },
-  { name: "Roof deck", type: "deck", floor: 2, x: 432, y: 270, w: 129, h: 76, planned: true },
+  // Second floor: plan units, read off the traced second floor (public/facility/second-floor.svg).
+  { name: "Accessible WC 201", type: "restroom", floor: 2, x: 127, y: 342, w: 28, h: 17 },
+  { name: "Storage 203", type: "storage", floor: 2, x: 156, y: 338, w: 31, h: 21 },
+  { name: "Kitchen", type: "kitchen", floor: 2, x: 137, y: 286, w: 50, h: 36, guess: true },
+  { name: "Lounge 206", type: "lounge", floor: 2, x: 187, y: 286, w: 176, h: 73, capacity: 80 },
+  { name: "Storage 208", type: "storage", floor: 2, x: 363, y: 287, w: 39, h: 41 },
+  { name: "Roof deck", type: "deck", floor: 2, x: 433, y: 286, w: 109, h: 53, planned: true },
 ];
 
 type Readings = Record<string, { label: string; unit: string; min: number; max: number }>;

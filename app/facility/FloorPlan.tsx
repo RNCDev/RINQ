@@ -3,28 +3,30 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { Room } from "@/lib/facility-data";
 import { saveLayoutAction } from "./actions";
-import { IceLevelLines } from "./IceLevel";
 
 type Box = Pick<Room, "x" | "y" | "w" | "h" | "name">;
-const W = 625, H = 348, PAD = 32, LEGEND = 28;
+const W = 625, H = 364, PAD = 24, LEGEND = 36;
 const SNAP = 5;
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 const STATE_TEXT: Record<Room["state"], string> = { closed: "Out of service", work: "Work order", busy: "In use", ok: "Fine" };
 const FLOORS = [{ n: 1 as const, name: "Ice level" }, { n: 2 as const, name: "Second floor" }];
-// Rooms that need someone first, then the rest by name.
-const RANK: Record<Room["state"], number> = { closed: 0, work: 1, busy: 2, ok: 3 };
+/** How long the floors take to swap (matches --dur-slow). */
+const SWAP_MS = 420;
 
 /**
- * The building, one floor at a time, top-down. Tabs swap floors; the plan fills the stage. The ice level is drawn
- * over its traced shell (IceLevel.tsx). Beside it, the floor's rooms (or the chosen room, from `detail`).
- * Edit layout shows the whole slab for dragging; edits on either floor save together.
+ * The building, one floor at a time, top-down and the column's full width. Each floor is the architects' traced
+ * linework (public/facility, from design/plans/trace_floors.py) over its rooms' coloured areas; the second floor shows
+ * the rink and east wing greyed beneath it. Switching floors lifts one away as the other settles in.
+ * Picking a room opens it in a modal (`detail`, rendered by the page for the room in the URL).
+ * Edit layout lets staff drag rooms; edits on either floor save together.
  */
 export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[]; selected: string | null; canEdit: boolean; detail?: ReactNode }) {
   const router = useRouter();
   const selRoom = rooms.find((r) => r.id === selected) ?? null;
   const [floor, setFloor] = useState<1 | 2>(selRoom?.floor ?? 1);
+  const [leaving, setLeaving] = useState<1 | 2 | null>(null);
+  const [dir, setDir] = useState<"up" | "down" | null>(null); // the last switch's way; none before the first
   const [hover, setHover] = useState<string | null>(null);
-  const [showList, setShowList] = useState(!selRoom);
   const [editing, setEditing] = useState(false);
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
   const [error, setError] = useState("");
@@ -33,32 +35,44 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
   const [narrow, setNarrow] = useState(false); // phone: thin padding, no legend row
   const drag = useRef<{ id: string; x: number; y: number; box: Box; resize: boolean; scale: number } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   const box = (r: Room): Box => boxes[r.id] ?? r;
   const changed = Object.keys(boxes);
 
-  // A room picked (on the plan, in the list, or from a link) brings its floor and its details.
-  useEffect(() => {
-    if (!selRoom) return;
-    setFloor(selRoom.floor);
-    setShowList(false);
-  }, [selRoom?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A room picked from a link brings its floor.
+  useEffect(() => { if (selRoom) setFloor(selRoom.floor); }, [selRoom?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The plan keeps its 625 × 348 coordinates and is scaled to fill the stage.
+  // The room's modal follows the URL: open while a room is picked and its details have come.
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    if (detail && selRoom && !d.open) d.showModal();
+    if (!detail && d.open) d.close();
+  }, [detail, selRoom?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The plan keeps its 625 × 364 coordinates and is scaled to the stage's width.
   useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => { const w = e.contentRect.width; setNarrow(w < 640); setFit(Math.max(0.4, (w - 2 * (w < 640 ? 12 : PAD)) / W)); });
+    const ro = new ResizeObserver(([e]) => { const w = e.contentRect.width; setNarrow(w < 640); setFit(Math.max(0.3, (w - 2 * (w < 640 ? 8 : PAD)) / W)); });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  const pickFloor = (n: 1 | 2) => {
+    if (n === floor) return;
+    setHover(null);
+    setLeaving(floor);
+    setDir(n > floor ? "up" : "down");
+    setFloor(n);
+    window.setTimeout(() => setLeaving((l) => (l === floor ? null : l)), SWAP_MS);
+  };
 
   const down = (e: React.PointerEvent, r: Room, resize: boolean) => {
     if (!editing) return;
     e.preventDefault();
     e.stopPropagation();
     const plan = (e.currentTarget as HTMLElement).closest(".fp-plan") as HTMLElement;
-    // While the plan is still zooming its size isn't its final scale yet: wait for the transition to finish.
-    if (plan.getAnimations().length) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { id: r.id, x: e.clientX, y: e.clientY, box: box(r), resize, scale: plan.getBoundingClientRect().width / plan.offsetWidth };
   };
@@ -97,28 +111,44 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
     });
   });
   const open = (r: Room) => { if (!editing) router.push(`/facility?room=${r.id}`, { scroll: false }); };
+  // Closing the modal drops the room from the URL, unless one of its links is already taking us to the Rooms tab.
+  const closeModal = () => { if (!new URLSearchParams(window.location.search).get("view")) router.push("/facility", { scroll: false }); };
 
-  const onFloor = rooms.filter((r) => r.floor === floor);
-  const listed = [...onFloor].sort((a, b) => (a.planned === b.planned ? 0 : a.planned ? 1 : -1) || RANK[a.state] - RANK[b.state] || a.name.localeCompare(b.name));
   const issues = (n: 1 | 2) => rooms.filter((r) => r.floor === n && !r.planned && (r.state === "work" || r.state === "closed")).length;
   const unsaved = (n: 1 | 2) => changed.filter((id) => rooms.find((r) => r.id === id)?.floor === n).length;
-  // The plan zooms to the part of the slab this floor's rooms use (the second floor is a strip along one side);
-  // Edit layout shows the whole slab, so rooms can go anywhere.
-  const zoom = !editing && onFloor.length > 0;
-  const M = 12;
-  const bb = zoom ? {
-    x0: Math.max(0, Math.min(...onFloor.map((r) => box(r).x)) - M), y0: Math.max(0, Math.min(...onFloor.map((r) => box(r).y)) - M),
-    x1: Math.min(W, Math.max(...onFloor.map((r) => box(r).x + box(r).w)) + M), y1: Math.min(H, Math.max(...onFloor.map((r) => box(r).y + box(r).h)) + M),
-  } : { x0: 0, y0: 0, x1: W, y1: H };
-  const scale = zoom ? Math.min((fit * W) / (bb.x1 - bb.x0), (fit * H) / (bb.y1 - bb.y0)) : fit;
-  const shift = zoom ? { x: -((bb.x0 + bb.x1) / 2 - W / 2) * scale, y: -((bb.y0 + bb.y1) / 2 - H / 2) * scale } : { x: 0, y: 0 };
-  const stageH = Math.max(narrow ? 160 : 320, Math.round((bb.y1 - bb.y0) * scale + (narrow ? 24 : 2 * PAD + LEGEND)));
+  const stageH = Math.round(H * fit + (narrow ? 16 : 2 * PAD + LEGEND));
+
+  const plan = (n: 1 | 2, role: "in" | "out") => (
+    <div key={`${n}-${role}`} className={`fp-floor${dir ? ` fp-floor--${role}${dir === "up" ? " fp-floor--up" : ""}` : ""}`} aria-hidden={role === "out" || undefined}
+      style={{ width: W * fit, height: H * fit }}>
+      <div className="fp-plan" style={{ transform: `scale(${fit})` }} onPointerMove={role === "in" ? move : undefined} onPointerUp={up}>
+        {n === 2 && <img className="fp-lines fp-lines--ghost" src="/facility/second-floor-ghost.svg" alt="" width={W} height={H} draggable={false} />}
+        {rooms.filter((r) => r.floor === n).map((r) => {
+          const b = box(r);
+          const cls = ["fp-room", `fp-room--${r.state}`, r.type === "rink" ? "fp-room--ice" : "", r.guess && !boxes[r.id] ? "fp-room--guess" : "",
+            r.planned ? "fp-room--planned" : "", selected === r.id ? "fp-room--sel" : "", hover === r.id ? "fp-room--hover" : "", boxes[r.id] ? "fp-room--moved" : ""].filter(Boolean).join(" ");
+          return (
+            <button key={r.id} type="button" className={cls} aria-label={`${b.name}: ${r.planned ? "Planned" : STATE_TEXT[r.state]}`} title={b.name}
+              tabIndex={role === "out" ? -1 : undefined}
+              style={{ left: `${(b.x / W) * 100}%`, top: `${(b.y / H) * 100}%`, width: `${(b.w / W) * 100}%`, height: `${(b.h / H) * 100}%` }}
+              onPointerDown={(e) => down(e, r, false)} onDoubleClick={() => rename(r)}
+              onPointerEnter={() => setHover(r.id)} onPointerLeave={() => setHover((h) => (h === r.id ? null : h))}
+              onClick={() => open(r)}>
+              <span className="fp-room__name">{label(b, fit, SHORT[r.type])}</span>
+              {editing && <span className="fp-grip" onPointerDown={(e) => down(e, r, true)} aria-hidden />}
+            </button>
+          );
+        })}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="fp-lines" src={n === 1 ? "/facility/ice-level.svg" : "/facility/second-floor.svg"} alt="" width={W} height={H} draggable={false} />
+      </div>
+    </div>
+  );
 
   return (
     <div className={`fp${editing ? " fp--edit" : ""}`}>
       <div className="fp-bar">
-        <FloorTabs floor={floor} onPick={(n) => { setFloor(n); setHover(null); setShowList(selRoom?.floor !== n); }}
-          tabs={FLOORS.map((f) => ({ ...f, issues: issues(f.n), unsaved: unsaved(f.n) }))} />
+        <FloorTabs floor={floor} onPick={pickFloor} tabs={FLOORS.map((f) => ({ ...f, issues: issues(f.n), unsaved: unsaved(f.n) }))} />
         <span className="grow" />
         {canEdit && !editing && <button type="button" className="rq-btn rq-btn--sm" onClick={() => setEditing(true)}>Edit layout</button>}
         {editing && <>
@@ -129,70 +159,29 @@ export function FloorPlan({ rooms, selected, canEdit, detail }: { rooms: Room[];
       {editing && <p className="small muted fp-hint">Drag a room to move it, drag its corner to resize, double-click to rename. Changes on both floors save together.</p>}
       {error && <p className="small amount--bad" role="alert">{error}</p>}
 
-      <div className="fp-body">
-        <div ref={stage} className={`fp-stage${narrow ? " fp-stage--narrow" : ""}`} style={{ height: `${stageH}px` }} role="tabpanel" aria-label={FLOORS[floor - 1].name}>
-          <div key={floor} className="fp-stage__floor">
-            <div className={`fp-plan${zoom ? " fp-plan--zoom" : ""}${floor === 1 ? " fp-plan--traced" : ""}`} style={{ transform: `translate(${shift.x}px, ${shift.y}px) scale(${scale})` }}
-              onPointerMove={move} onPointerUp={up}>
-              {zoom && floor !== 1 && <div className="fp-plan__slab" aria-hidden
-                style={{ left: `${(bb.x0 / W) * 100}%`, top: `${(bb.y0 / H) * 100}%`, width: `${((bb.x1 - bb.x0) / W) * 100}%`, height: `${((bb.y1 - bb.y0) / H) * 100}%` }} />}
-              {onFloor.map((r) => {
-                const b = box(r);
-                const cls = ["fp-room", `fp-room--${r.state}`, r.type === "rink" ? "fp-room--ice" : "", r.guess && !boxes[r.id] ? "fp-room--guess" : "",
-                  r.planned ? "fp-room--planned" : "", selected === r.id ? "fp-room--sel" : "", hover === r.id ? "fp-room--hover" : "", boxes[r.id] ? "fp-room--moved" : ""].filter(Boolean).join(" ");
-                return (
-                  <button key={r.id} type="button" className={cls} aria-label={`${b.name}: ${r.planned ? "Planned" : STATE_TEXT[r.state]}`} title={b.name}
-                    style={{ left: `${(b.x / W) * 100}%`, top: `${(b.y / H) * 100}%`, width: `${(b.w / W) * 100}%`, height: `${(b.h / H) * 100}%` }}
-                    onPointerDown={(e) => down(e, r, false)} onDoubleClick={() => rename(r)}
-                    onPointerEnter={() => setHover(r.id)} onPointerLeave={() => setHover((h) => (h === r.id ? null : h))}
-                    onClick={() => open(r)}>
-                    <span className="fp-room__name">{label(b, scale, SHORT[r.type])}</span>
-                    {editing && <span className="fp-grip" onPointerDown={(e) => down(e, r, true)} aria-hidden />}
-                  </button>
-                );
-              })}
-              {floor === 1 && <IceLevelLines />}
-            </div>
-          </div>
-          <div className="fp-legend" aria-hidden="true">
-            <span><i className="fp-dot fp-dot--ok" />Fine</span><span><i className="fp-dot fp-dot--busy" />In use</span>
-            <span><i className="fp-dot fp-dot--work" />Work order</span><span><i className="fp-dot fp-dot--closed" />Out of service</span>
-            <span><i className="fp-dot fp-dot--guess" />Placed by guess</span>
-          </div>
+      <div ref={stage} className={`fp-stage${narrow ? " fp-stage--narrow" : ""}`} style={{ height: `${stageH}px` }} role="tabpanel" aria-label={FLOORS[floor - 1].name}>
+        {leaving !== null && plan(leaving, "out")}
+        {plan(floor, "in")}
+        <div className="fp-legend" aria-hidden="true">
+          <span><i className="fp-dot fp-dot--ok" />Fine</span><span><i className="fp-dot fp-dot--busy" />In use</span>
+          <span><i className="fp-dot fp-dot--work" />Work order</span><span><i className="fp-dot fp-dot--closed" />Out of service</span>
+          <span><i className="fp-dot fp-dot--guess" />Placed by guess</span><span><i className="fp-dot fp-dot--planned" />Planned</span>
         </div>
-
-        <aside className="fp-rail" aria-label={showList || !detail ? `Rooms on the ${FLOORS[floor - 1].name.toLowerCase()}` : "Room"}>
-          {detail && !showList ? (
-            <div key={selected} className="fp-rail__detail">
-              <button type="button" className="fp-back" onClick={() => setShowList(true)}>All rooms on the {FLOORS[(selRoom?.floor ?? floor) - 1].name.toLowerCase()}</button>
-              {detail}
-            </div>
-          ) : (
-            <>
-              <div className="fp-rail__head"><span>{FLOORS[floor - 1].name}</span><span className="muted">{onFloor.length} rooms</span></div>
-              <ul className="fp-list">
-                {listed.map((r) => (
-                  <li key={r.id}>
-                    <button type="button" className={`fp-list__item${selected === r.id ? " is-sel" : ""}${hover === r.id ? " is-hover" : ""}`}
-                      onPointerEnter={() => setHover(r.id)} onPointerLeave={() => setHover((h) => (h === r.id ? null : h))}
-                      onFocus={() => setHover(r.id)} onBlur={() => setHover(null)} onClick={() => open(r)}>
-                      <i className={`fp-dot fp-dot--${r.planned ? "planned" : r.state}`} aria-hidden />
-                      <span className="grow">{box(r).name}</span>
-                      <span className="fp-list__state">{r.planned ? "Planned" : STATE_TEXT[r.state]}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </aside>
       </div>
+
+      <dialog ref={dialog} className="fp-modal" aria-label={selRoom?.name ?? "Room"} onClose={closeModal}
+        onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+        <div className="fp-modal__body">
+          <button type="button" className="fp-modal__x" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
+          {detail}
+        </div>
+      </dialog>
     </div>
   );
 }
 
 /** What a room is called when its name won't fit: the plans' own shorthand. */
-const SHORT: Record<string, string> = { restroom: "WC", office: "Office", rental: "Rental", mechanical: "Plant", snack_bar: "Snacks", pro_shop: "Shop", lobby: "Lobby" };
+const SHORT: Record<string, string> = { restroom: "WC", office: "Office", rental: "Rental", mechanical: "Plant", snack_bar: "Snacks", pro_shop: "Shop", lobby: "Lobby", storage: "Store" };
 
 /** A room's label on the plan: its name, else its number, its type's shorthand or its first word, whichever fits first. */
 function label(b: Box, scale: number, short?: string) {
