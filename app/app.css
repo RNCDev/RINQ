@@ -128,7 +128,6 @@ a { color: var(--link); }
   linear-gradient(90deg, var(--surface-nav) 0, var(--surface-nav) 360px, color-mix(in srgb, var(--surface-nav) 93%, transparent) 440px, color-mix(in srgb, var(--surface-nav) 76%, transparent) 540px, color-mix(in srgb, var(--surface-nav) 48%, transparent) 680px, color-mix(in srgb, var(--surface-nav) 20%, transparent) 840px, transparent 1000px),
   linear-gradient(0deg, color-mix(in srgb, var(--surface-nav) 45%, transparent) 0, transparent 20%); }
 .side { position: relative; z-index: 1; box-sizing: border-box; width: 440px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: var(--space-6) var(--space-7) 0 var(--space-7); color: var(--on-nav); }
-.side__label { display: block; font: 600 11px/16px var(--font-sans); letter-spacing: 0.2em; text-transform: uppercase; color: var(--on-nav-muted); }
 
 /* Club header: seal beside the name. */
 .side__club { flex: none; display: flex; align-items: center; gap: var(--space-4); padding-bottom: var(--space-5); border-bottom: 1px solid rgba(255, 255, 255, 0.14); }

@@ -199,16 +199,6 @@ export function publicDay(day: string): PublicSession[] {
 
 export const publicDays = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i)).map((day) => ({ day, sessions: publicDay(day) }));
 
-/** The next public skate on or after a day. */
-export function nextPublicSkate(from: string, afterMin = 0) {
-  for (let i = 0; i < 21; i++) {
-    const day = addDays(from, i);
-    const s = publicDay(day).find((x) => x.kind === "skate" && (i > 0 || x.endMin > afterMin));
-    if (s) return s;
-  }
-  return null;
-}
-
 /* ── Membership and lessons ──────────────────────────────────────────── */
 
 export const PUBLIC_VS_MEMBER = {

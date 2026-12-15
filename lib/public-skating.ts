@@ -162,12 +162,6 @@ export async function publicSkates(orgId: string, from: string, days: number): P
   });
 }
 
-/** The next public skate that hasn't ended, from the schedule. */
-export async function nextPublicSkateFromDb(orgId: string, today: string, minute = 0) {
-  const skates = await publicSkates(orgId, today, 21);
-  return skates.find((s) => s.status !== "cancelled" && (s.day > today || s.endMin > minute)) ?? null;
-}
-
 /** The club whose public pages these are: the first organization. */
 export async function clubOrgId(): Promise<string | null> {
   const [o] = await sql<{ id: string }[]>`select id from organization order by created_at limit 1`;

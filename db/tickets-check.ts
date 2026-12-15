@@ -107,8 +107,6 @@ async function scheduleChecks() {
 
   const skates = await PS.publicSkates(org, today, 14);
   ok("the Calendar's skates come from the schedule with prices and seats", skates.length > 0 && skates.every((x) => x.sessionId && (x.status === "cancelled" ? !x.price && x.note : x.price) && x.seatsLeft <= 200), JSON.stringify(skates[0]));
-  const next = await PS.nextPublicSkateFromDb(org, today, 0);
-  ok("the next public skate comes from the schedule", Boolean(next?.sessionId));
 }
 
 /** Buying, member prices, capacity, check-in, door sales, voiding and prices, on throwaway sessions and people. */
