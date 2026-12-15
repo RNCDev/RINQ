@@ -19,7 +19,6 @@ a { color: var(--link); }
 .stat { font: 400 40px/44px var(--font-display); letter-spacing: -0.02em; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .row { display: flex; align-items: center; gap: var(--space-3); }
-.row--top { align-items: flex-start; }
 .grow { flex: 1; min-width: 0; }
 .small { font-size: 13px; line-height: 20px; }
 @media (max-width: 1000px) { .grid--3, .grid--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .split { grid-template-columns: minmax(0, 1fr); } }
@@ -370,15 +369,10 @@ tr.is-past td { opacity: 0.5; }
 .fp-list { list-style: none; margin: 0; padding: var(--space-2); }
 .fp-list__item { box-sizing: border-box; width: 100%; display: flex; text-decoration: none; align-items: center; gap: var(--space-2); padding: 9px var(--space-3); border: 0; border-radius: var(--radius-sm); background: none;
   color: var(--ink); font: 500 14px/20px var(--font-sans); text-align: left; cursor: pointer; transition: background-color var(--dur-fast); }
-.fp-list__item.is-hover, .fp-list__item:hover { background: var(--surface-sunken); }
+.fp-list__item:hover { background: var(--surface-sunken); }
 .fp-list__item.is-sel { background: #E8F0FE; }
 .fp-list__item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .fp-list__state { margin-left: auto; flex: none; white-space: nowrap; font-size: 12px; color: var(--ink-muted); }
-.fp-rail__detail { animation: fp-detail-in var(--dur-base) var(--ease-settle); }
-@keyframes fp-detail-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
-.fp-back { display: block; width: 100%; padding: var(--space-3) var(--space-5); border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--link);
-  font: 500 13px/18px var(--font-sans); text-align: left; cursor: pointer; }
-.fp-back::before { content: "‹"; margin-right: 6px; font-size: 16px; }
 .fp-summary { display: flex; flex-direction: column; }
 .fp-summary__head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4) var(--space-5) var(--space-2); }
 .fp-summary__name { margin: 0; font: 500 24px/30px var(--font-display); letter-spacing: -0.02em; }
