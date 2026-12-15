@@ -24,11 +24,6 @@ export async function resetDemo() {
   redirect("/login?reset=1");
 }
 
-export async function logOut() {
-  (await cookies()).delete(SESSION_COOKIE);
-  redirect("/login");
-}
-
 /** Signs out of the person and of the demo itself (the WissDemo sign-in), back to the front page. */
 export async function leaveDemo() {
   const jar = await cookies();

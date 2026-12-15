@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CLUB } from "@/lib/club";
 import { unreadTotal } from "@/lib/messages";
 import { TAB_HREF, TAB_LABEL, tabsFor, type Tab } from "@/lib/nav";
-import { leaveDemo, logOut } from "./actions";
+import { leaveDemo } from "./actions";
 import { MoreMenu } from "./MoreMenu";
 import { Avatar, Icon } from "./ui";
 
@@ -39,7 +39,6 @@ export async function AppBar({ who, current, tabs }: { who?: { id: string; first
             <Avatar first={who.preferredName ?? who.firstName} last={who.lastName} />
             <span className="appbar__name">{who.preferredName ?? who.firstName} {who.lastName}</span>
             <Link className="appbar__link appbar__wide" href="/login">Switch person</Link>
-            <form className="appbar__wide" action={logOut}><button className="appbar__link appbar__btn" type="submit">Log out</button></form>
             <form className="appbar__wide" action={leaveDemo}><button className="appbar__link appbar__btn" type="submit">Leave the demo</button></form>
           </div>
         ) : (
@@ -70,7 +69,6 @@ export async function AppBar({ who, current, tabs }: { who?: { id: string; first
               <div className="tabbar__me">
                 <span>{who.preferredName ?? who.firstName} {who.lastName}</span>
                 <Link className="tabbar__link" href="/login">Switch person</Link>
-                <form action={logOut}><button className="tabbar__link tabbar__btn" type="submit">Log out</button></form>
                 <form action={leaveDemo}><button className="tabbar__link tabbar__btn" type="submit">Leave the demo</button></form>
               </div>
             </div>
