@@ -2,6 +2,7 @@
  * Shared start for db:seed and db:import: wipe rinq_dev, then create the club,
  * its facility and spaces, sports and the current season.
  */
+import { ensureClubPolicies } from "../lib/policy-defaults";
 import { assertDevDatabase, db, sqlClient } from "./client";
 import * as s from "./schema";
 
@@ -18,6 +19,7 @@ export async function createClubBase() {
     name: "Wissahickon Skating Club", slug: "wissahickon", timezone: "America/New_York", template: "members_club",
   }).returning();
   const o = { organizationId: org.id };
+  await ensureClubPolicies(org.id);
 
   const [fac] = await db.insert(s.facility).values({ ...o, name: "Wissahickon Skating Club", address: "550 W Willow Grove Ave, Philadelphia, PA" }).returning();
   const [rinkT, halfT, lockerT, snackT] = await db.insert(s.spaceType).values([

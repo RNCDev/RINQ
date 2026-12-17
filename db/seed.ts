@@ -235,15 +235,7 @@ async function main() {
     receivedAt: new Date("2026-12-03T20:12:00-05:00"), processorRef: "pi_demo_0001",
   });
 
-  // ── Policies (Wissahickon's rules as data) ──────────────────────────────
-  const eff = new Date("2026-09-01T00:00:00-04:00");
-  await db.insert(s.policy).values([
-    { ...o, kind: "access", effectiveFrom: eff, settings: { membership: "application_only", sponsorsRequired: 2, boardApproval: true } },
-    { ...o, kind: "capacity", effectiveFrom: eff, settings: { memberCap: 1200, countedBy: "person" } },
-    { ...o, kind: "guest", effectiveFrom: eff, settings: { nominatedBy: "member", maxVisitsPerGuestPerSeason: 3, sponsorPays: true } },
-    { ...o, kind: "account", effectiveFrom: eff, settings: { policy: "credit", cycle: "monthly", agingLimit: "half_season", enforcement: "block_charging" } },
-    { ...o, kind: "activation", effectiveFrom: eff, settings: { appliesTo: "shared", minHosts: 1, minSignups: 8, cutoffHoursBefore: 9, onFail: "auto_cancel" } },
-  ]);
+  // Policies (Wissahickon's rules as data) come with the club base: see lib/policy-defaults.ts.
 
   const counts = await sqlClient<{ t: string; n: number }[]>`
     select relname as t, n_live_tup::int as n from pg_stat_user_tables order by relname`;

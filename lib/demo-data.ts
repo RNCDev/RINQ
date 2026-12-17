@@ -23,6 +23,7 @@ import { catchUp } from "./billing-data";
 import { createClosure, ensureFacility, facilityCatchUp } from "./facility-data";
 import { listPersonas } from "./personas";
 import { ensureDefaultRoles } from "./roles-defaults";
+import { ensureClubPolicies } from "./policy-defaults";
 import { myConversations } from "./messages";
 import { groupsHeldOn } from "./rbac";
 import { currentSeason, ensureForms } from "./forms";
@@ -196,7 +197,11 @@ async function reload() {
         member_discount_pct = ${d.memberDiscountPct}, capacity = ${d.capacity} where key = ${key}`;
     }
   });
-  for (const { id } of await sql<{ id: string }[]>`select id from organization`) await ensureDefaultRoles(id);
+  for (const { id } of await sql<{ id: string }[]>`select id from organization`) {
+    await ensureDefaultRoles(id);
+    // Before the billing catch-up below: a database loaded without the club's policies never pauses an account.
+    await ensureClubPolicies(id);
+  }
   await seedMessages(ids);
   // Bill up to today: invoices, standing, and back-dated reminders in the office threads.
   for (const { id } of await sql<{ id: string }[]>`select id from organization`) await catchUp(id);
@@ -265,6 +270,10 @@ async function seedFacility(personIds: string[]) {
         ((today + (7 - extract(dow from today)::int + 6) % 7 + case when extract(dow from today) = 6 then 7 else 0 end) + time '17:00') at time zone ${tz} as b from d`;
     const closed = await createClosure(admin.id, { spaceId: rink, startsAt: new Date(sat.a), endsAt: new Date(sat.b), reason: "the ice resurfacer is being repaired", workOrderNumber: 41 });
     if (typeof closed !== "object") throw new Error(`Demo reset: closing the rink failed (${closed})`);
+    // The demo answers were seeded (seedRsvp) before this closure; a session it cancelled has nothing to answer.
+    await sql`delete from session_participant sp using scheduled_session s
+      where s.id = sp.session_id and s.cancelled_by_closure_id = ${closed.id}
+        and sp.rsvp_demo and sp.attendance is null and sp.checked_in_at is null and sp.entitlement_id is null`;
     await facilityCatchUp(org);
   }
 }
