@@ -29,7 +29,25 @@ async function holdings(personId: string, permission: PermissionKey) {
   return rows.map((r) => r.scope);
 }
 
-async function descendants(ids: string[]) {
+/** `holdings` for several permissions in one query. For screens that only need "held club-wide?" for a handful of keys. */
+export async function holdingsOf(personId: string, permissions: PermissionKey[]): Promise<Map<PermissionKey, (string | null)[]>> {
+  const scoped = permissions.filter(scopable) as string[];
+  const rows = await sql<{ permission: PermissionKey; scope: string | null }[]>`
+    select distinct rp.permission::text as permission, case when g.kind::text = any(${bodies}) then null else ra.scope_group_id end as scope
+    from role_assignment ra
+    join role_type rt on rt.id = ra.role_type_id and rt.retired_at is null
+    join role_permission rp on rp.role_type_id = rt.id and rp.permission::text = any(${permissions as string[]})
+    left join person_group g on g.id = ra.scope_group_id
+    where ra.person_id = ${personId}
+      and ra.starts_on <= current_date and (ra.ends_on is null or ra.ends_on >= current_date)
+      and (ra.scope_group_id is null or rp.permission::text = any(${scoped}) or g.kind::text = any(${bodies}))`;
+  const out = new Map<PermissionKey, (string | null)[]>(permissions.map((p) => [p, []]));
+  for (const r of rows) out.get(r.permission)?.push(r.scope);
+  return out;
+}
+
+/** The groups and everything under them. */
+export async function descendants(ids: string[]) {
   if (!ids.length) return [];
   const rows = await sql<{ id: string }[]>`
     with recursive down(id) as (

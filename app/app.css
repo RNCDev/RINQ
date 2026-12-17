@@ -577,3 +577,12 @@ a.tl__blk:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px curre
 .fp-modal__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-4) var(--space-5) var(--space-5); border-top: 1px solid var(--line); }
 @media (max-width: 640px) { .fp-modal { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: var(--radius-md) var(--radius-md) 0 0; } }
 @media (prefers-reduced-motion: reduce) { .fp-modal[open] { animation: none; } }
+
+/* Page loading (app/loading.tsx): a thin moving bar at the top, then a quiet line of text. */
+.pageload { min-height: 40vh; display: flex; align-items: center; justify-content: center; }
+.pageload__bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; overflow: hidden; background: transparent; z-index: 50; }
+.pageload__bar::after { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--ink); animation: pageload 1.1s ease-in-out infinite; }
+.pageload__text { color: var(--ink-muted); opacity: 0; animation: pageload-show 0s 0.4s forwards; }
+@keyframes pageload { from { left: -30%; } to { left: 100%; } }
+@keyframes pageload-show { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pageload__bar::after { animation: none; left: 0; width: 100%; opacity: 0.4; } }

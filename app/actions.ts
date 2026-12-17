@@ -20,8 +20,14 @@ export async function logInAs(formData: FormData) {
 /** Puts the demo data back as loaded (registrations, payments), so the next board member starts fresh. */
 export async function resetDemo() {
   if (!devLoginEnabled() || !(await demoReloadAllowed())) redirect("/login?error=reset");
-  await loadDemo();
-  redirect("/login?reset=1");
+  let ok = true;
+  try {
+    await loadDemo();
+  } catch (e) {
+    console.error("demo reset failed", e);
+    ok = false;
+  }
+  redirect(ok ? "/login?reset=1" : "/login?error=resetfailed");
 }
 
 /** Signs out of the person and of the demo itself (the WissDemo sign-in), back to the front page. */

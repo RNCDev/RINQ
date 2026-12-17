@@ -14,7 +14,7 @@
  */
 import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
-import { can, groupsHeldOn, groupsWhere } from "./rbac";
+import { can, descendants, groupsWhere, holdingsOf } from "./rbac";
 import type { PermissionKey } from "./permissions";
 
 type Tx = postgres.TransactionSql<Record<string, never>>;
@@ -37,7 +37,9 @@ async function orgOf(personId: string) {
 
 /** Group ids whose chat is listed for the person: roster and guardian routes walk up; group-held lead roles walk down. */
 async function listedGroups(personId: string, org: string): Promise<string[]> {
-  const held = [...new Set((await Promise.all(LEAD.map((p) => groupsHeldOn(personId, p)))).flat())];
+  // Groups any lead permission is held on (not club-wide), and everything under them: one query for the three permissions.
+  const scopes = [...(await holdingsOf(personId, LEAD)).values()].flat().filter((x): x is string => x !== null);
+  const held = await descendants([...new Set(scopes)]);
   const rows = await sql<{ id: string }[]>`
     with recursive base(id) as (
       select gm.group_id from group_member gm where gm.person_id = ${personId}
@@ -68,6 +70,12 @@ async function convRow(id: string) {
   if (!isId(id)) return null;
   const [c] = await sql<Row[]>`select id, kind::text as kind, group_id as "groupId", person_id as "ownerId", organization_id as org from conversation where id = ${id}`;
   return c ?? null;
+}
+
+/** For the Messages poll (app/messages/latest): may the person open this conversation id? */
+export async function mayRead(personId: string, conversationId: string) {
+  const c = await convRow(conversationId);
+  return c ? mayOpen(personId, c) : false;
 }
 
 /** May the person read (and so post in, subject to the posting rules) this conversation? */
@@ -206,8 +214,8 @@ async function moderate(personId: string, messageId: string, change: (tx: Tx, m:
   const [m] = await sql<{ id: string; conv: string; org: string; body: string; pinned: boolean; removed: boolean }[]>`
     select id, conversation_id as conv, organization_id as org, body, pinned_at is not null as pinned, removed_at is not null as removed from message where id = ${messageId}`;
   if (!m) return "notfound";
-  const c = (await convRow(m.conv))!;
-  if (!(await mayOpen(personId, c))) return "notfound";
+  const c = await convRow(m.conv);
+  if (!c || !(await mayOpen(personId, c))) return "notfound";
   if (!(await mayModerate(personId, c))) return "denied";
   if (m.removed) return "invalid";
   const [{ where }] = await sql<{ where: string }[]>`select case ${c.kind} when 'club' then 'Club announcements' when 'office' then 'a Club office thread'
@@ -260,10 +268,25 @@ export async function inbox(personId: string): Promise<null | { threads: Thread[
 }
 
 /** Badge count: unread in your own conversations, plus Waiting office threads if you hold the inbox. */
+/**
+ * Runs on every page (the top bar), so it only reads: no conversations are created here.
+ * A conversation that doesn't exist yet has no messages, so it adds nothing to the count.
+ */
 export async function unreadTotal(personId: string) {
-  const own = (await myConversations(personId)).reduce((n, c) => n + c.unread, 0);
-  const box = await inbox(personId);
-  return own + (box ? box.threads.filter((t) => t.waiting).length : 0);
+  const org = await orgOf(personId);
+  if (!org) return 0;
+  const [groups, inboxHolder] = await Promise.all([listedGroups(personId, org), can(personId, "messages.inbox")]);
+  const [{ own }] = await sql<{ own: number }[]>`
+    select coalesce(sum(${UNREAD(personId)}), 0)::int as own from conversation c
+    where c.organization_id = ${org}
+      and ((c.kind = 'office' and c.person_id = ${personId}) or c.kind = 'club' or c.group_id = any(${groups}::uuid[]))`;
+  if (!inboxHolder) return own;
+  // Waiting office threads: the latest message in a member's thread came from the member, not the office (as in inbox()).
+  const [{ waiting }] = await sql<{ waiting: number }[]>`
+    select count(*)::int as waiting from conversation c
+    join lateral (select m.as_office from message m where m.conversation_id = c.id and m.removed_at is null order by m.created_at desc limit 1) l on true
+    where c.organization_id = ${org} and c.kind = 'office' and c.person_id <> ${personId} and not l.as_office`;
+  return own + waiting;
 }
 
 /** The chat for a group, if the person may open it (for the Teams page link). */
@@ -275,5 +298,5 @@ export async function conversationForGroup(personId: string, groupId: string) {
   if (!(await listedGroups(personId, org)).includes(groupId) && !(await anyGroup(personId))) return null;
   await sql`insert into conversation (organization_id, kind, group_id) values (${org}, 'group', ${groupId}) on conflict do nothing`;
   const [c] = await sql<{ id: string }[]>`select id from conversation where group_id = ${groupId}`;
-  return c.id;
+  return c?.id ?? null;
 }

@@ -16,6 +16,7 @@
  * Run by `pnpm db:demo` (db/demo-commerce.ts) and by "Reset the demo" on the log-in page.
  * Only rinq_dev, or a database named in RINQ_DEMO_DB_OK, may be loaded.
  */
+import { DEMO_RESET_LOCK } from "./locks";
 import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
 import { catchUp } from "./billing-data";
@@ -57,9 +58,23 @@ async function guard() {
   if (!ok.includes(name)) throw new Error(`Refusing to load demo data into "${name}". Set RINQ_DEMO_DB_OK=${name} to allow it.`);
 }
 
-/** Removes earlier demo rows and loads them fresh. Returns counts for a log line. */
+/**
+ * Removes earlier demo rows and loads them fresh. Returns counts for a log line.
+ * Holds DEMO_RESET_LOCK throughout (on a connection of its own), so page views skip their catch-ups meanwhile.
+ */
 export async function loadDemo() {
   await guard();
+  const held = await sql.reserve();
+  try {
+    await held`select pg_advisory_lock(hashtext(${DEMO_RESET_LOCK}))`;
+    return await reload();
+  } finally {
+    await held`select pg_advisory_unlock(hashtext(${DEMO_RESET_LOCK}))`.catch(() => {});
+    held.release();
+  }
+}
+
+async function reload() {
   const { personas } = await listPersonas();
   const ids = personas.map((p) => p.personId).filter((x): x is string => Boolean(x));
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { tryThis } from "@/lib/nav";
-import { can } from "@/lib/rbac";
+import { holdingsOf } from "@/lib/rbac";
 import { listPersonas } from "@/lib/personas";
 import { kids, managedTeams } from "@/lib/queries";
 import { currentPerson, devLoginEnabled } from "@/lib/session";
@@ -25,10 +25,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   }
   const [{ personas, source }, me, canReset] = await Promise.all([listPersonas(), currentPerson(), demoReloadAllowed()]);
   // One "try this" line per persona, from their roles, for board members exploring alone.
-  const hints = new Map(await Promise.all(personas.filter((p) => p.personId).map(async (p) => {
-    const [admin, staff, k, m] = await Promise.all([can(p.personId!, "roles.manage"), can(p.personId!, "club.view"), kids(p.personId!), managedTeams(p.personId!)]);
-    return [p.personId!, tryThis({ admin, staff, hasKids: k.length > 0, manages: m.length > 0 }).title] as const;
-  })));
+  // One roles query and one kids query per persona; teams only for those who may run one. Personas go one at a time
+  // so this page never takes the whole connection pool from everyone else.
+  const hints = new Map<string, string>();
+  for (const p of personas) {
+    if (!p.personId) continue;
+    const id = p.personId;
+    const [held, k] = await Promise.all([holdingsOf(id, ["roles.manage", "club.view", "team.manage"]), kids(id)]);
+    const manages = held.get("team.manage")!.length > 0 && (await managedTeams(id)).length > 0;
+    hints.set(id, tryThis({ admin: held.get("roles.manage")!.includes(null), staff: held.get("club.view")!.includes(null), hasKids: k.length > 0, manages }).title);
+  }
 
   return (
     <>
@@ -38,6 +44,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           sub="Pick a person to see RINQ the way they do: the club office, a player who runs a team, or a parent with kids on the ice." />
         {error === "unknown" && <p className="formerror" role="alert">That person isn&apos;t in this database.</p>}
         {error === "reset" && <p className="formerror" role="alert">The demo can&apos;t be reset on this server.</p>}
+        {error === "resetfailed" && <p className="formerror" role="alert">The demo reset didn&apos;t finish. Try it again in a moment.</p>}
         {reset === "1" && <p className="small" role="status">The demo is back to how it started: registrations, payments and role changes made since are gone.</p>}
         <div className="grid grid--2">
           {personas.map((p, i) => (

@@ -35,7 +35,7 @@ export default async function ConversationPage({ params, searchParams }: { param
             <section className="rq-card msgs__pane"><span className="empty">That isn&apos;t a conversation you&apos;re part of, or the link is broken.</span></section>
           ) : (
             <section className="rq-card msgs__pane" aria-label={view.conv.title}>
-              <Poll />
+              <Poll conversation={view.conv.id} />
               {err && <p className="formerror" role="alert">{err}</p>}
               {view.messages.some((m) => m.pinned) && (
                 <div className="msgs__pinned">

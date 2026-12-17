@@ -3,6 +3,7 @@
  * status, set each account's standing, and send back-dated reminders, all for today, whenever a
  * page shows an account. Idempotent, and one organization at a time under an advisory lock.
  */
+import { DEMO_RESET_LOCK } from "./locks";
 import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
 import { todayIn } from "./accounting-data";
@@ -82,13 +83,21 @@ const credit = (tx: Tx, org: string) => tx<AcctRow[]>`
   select id, name, billing_day as "billingDay", standing::text as standing, household_id as "householdId"
   from billing_account where organization_id = ${org} and policy = 'credit' order by created_at, id`;
 
-/** Bring every credit account in the organization up to date for today. */
-export async function catchUp(org: string): Promise<void> {
+/**
+ * Bring every credit account in the organization up to date for today.
+ * With `ifFree`, skip when another request holds the lock (it is doing this same work), instead of waiting on it:
+ * page views use this so a busy lock never holds up, or crashes, a page.
+ */
+export async function catchUp(org: string, { ifFree = false }: { ifFree?: boolean } = {}): Promise<void> {
   await sql.begin(async (tx) => {
     // Everything below runs on this transaction's own connection: a second one from the pool while holding
     // the lock could deadlock against page views queued on the lock. The timeout is a backstop.
     await tx`set local lock_timeout = '10s'`;
-    await tx`select pg_advisory_xact_lock(hashtext(${`billing:${org}`}))`;
+    if (ifFree) {
+      const [{ ok }] = await tx<{ ok: boolean }[]>`select pg_try_advisory_xact_lock_shared(hashtext(${DEMO_RESET_LOCK}))
+        and pg_try_advisory_xact_lock(hashtext(${`billing:${org}`})) as ok`;
+      if (!ok) return;
+    } else await tx`select pg_advisory_xact_lock(hashtext(${`billing:${org}`}))`;
     const tz = await tzOf(tx, org);
     const today = safeToday(tz);
     const half = await halfSeasonDays(org, today, tx);
@@ -132,10 +141,15 @@ export async function catchUp(org: string): Promise<void> {
 const orgOf = async (personId: string) => (await sql<{ org: string }[]>`select organization_id as org from person where id = ${personId}`)[0]?.org ?? null;
 const isId = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
+/** For page views: catch up if no one else is, and never let a failure here break the page. */
 export async function catchUpFor(personId: string): Promise<void> {
   if (!isId(personId)) return;
-  const org = await orgOf(personId);
-  if (org) await catchUp(org);
+  try {
+    const org = await orgOf(personId);
+    if (org) await catchUp(org, { ifFree: true });
+  } catch (e) {
+    console.error("billing catch-up failed", e);
+  }
 }
 
 const DEMO_INVOICE = sql`exists (select 1 from charge c left join offering f on f.id = c.offering_id

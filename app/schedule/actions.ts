@@ -1,5 +1,6 @@
 "use server";
 import { refresh } from "next/cache";
+import { redirect, RedirectType } from "next/navigation";
 import { sqlClient as sql } from "@/db/client";
 import { applyActivationRule } from "@/db/sample-schedule";
 import { canSignUp } from "@/lib/schedule";
@@ -11,7 +12,8 @@ export async function toggleSignup(formData: FormData) {
   const sessionId = String(formData.get("sessionId") ?? "");
   const role = formData.get("role") === "host" ? "host" : "participant";
   if (!/^[0-9a-f-]{36}$/i.test(sessionId) || !(await canSignUp(me.id, sessionId))) {
-    throw new Error("You can't sign up for this session.");
+    // Usually a stale page: the session has started or been cancelled since it loaded. Say so; don't crash.
+    redirect("/schedule?signup=closed", RedirectType.replace);
   }
   await sql`
     insert into session_participant (organization_id, session_id, person_id, role, status)

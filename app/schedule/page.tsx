@@ -16,7 +16,7 @@ import { SubTabs } from "../SubTabs";
 
 export const dynamic = "force-dynamic";
 
-type Search = { view?: string; week?: string; team?: string; rsvp?: string | string[] };
+type Search = { view?: string; week?: string; team?: string; rsvp?: string | string[]; signup?: string | string[] };
 type View = "my" | "team" | "rink";
 
 
@@ -110,6 +110,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             <Link className="rq-btn rq-btn--round" href={href({ week: addDays(monday, 7) })} aria-label="Next week">›</Link>
           </nav>
         </PageHead>
+
+        {q.signup === "closed" && <p className="formerror" role="alert">You can&apos;t sign up for that session any more: it has started or was cancelled.</p>}
 
         {view === "my" && (next || atRisk || carpool) && (
           <div className="insights">

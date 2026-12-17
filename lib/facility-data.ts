@@ -4,6 +4,7 @@
  * a catch-up on page view for locker rooms and maintenance (no scheduler).
  * Rules are pure in lib/facility.ts.
  */
+import { DEMO_RESET_LOCK } from "./locks";
 import type postgres from "postgres";
 import { sqlClient as sql } from "@/db/client";
 import {
@@ -193,11 +194,16 @@ const latestHours = async (tx: Tx, equipmentId: string) => {
 };
 
 /** Locker rooms for the next 14 days, and a work order for each maintenance plan that has come due. One org at a time. */
-export async function facilityCatchUp(org: string): Promise<void> {
+/** With `ifFree`, skip when another request holds the lock instead of waiting (see catchUp in billing-data.ts). */
+export async function facilityCatchUp(org: string, { ifFree = false }: { ifFree?: boolean } = {}): Promise<void> {
   if (!isId(org)) return;
   await sql.begin(async (tx) => {
     await tx`set local lock_timeout = '10s'`;
-    await tx`select pg_advisory_xact_lock(hashtext(${`facility:${org}`}))`;
+    if (ifFree) {
+      const [{ ok }] = await tx<{ ok: boolean }[]>`select pg_try_advisory_xact_lock_shared(hashtext(${DEMO_RESET_LOCK}))
+        and pg_try_advisory_xact_lock(hashtext(${`facility:${org}`})) as ok`;
+      if (!ok) return;
+    } else await tx`select pg_advisory_xact_lock(hashtext(${`facility:${org}`}))`;
     const now = new Date();
     await lockerCatchUp(tx, org, now, new Date(now.getTime() + 14 * 86400000));
     const plans = await tx<{ id: string; title: string; equipmentId: string; spaceId: string; everyDays: number | null; everyHours: number | null; lastDoneAt: Date; lastDoneHours: string | null }[]>`
@@ -217,10 +223,15 @@ export async function facilityCatchUp(org: string): Promise<void> {
   });
 }
 
+/** For page views: catch up if no one else is, and never let a failure here break the page. */
 export async function facilityCatchUpFor(personId: string): Promise<void> {
   if (!isId(personId)) return;
-  const o = await orgOf(personId);
-  if (o) await facilityCatchUp(o.org);
+  try {
+    const o = await orgOf(personId);
+    if (o) await facilityCatchUp(o.org, { ifFree: true });
+  } catch (e) {
+    console.error("facility catch-up failed", e);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

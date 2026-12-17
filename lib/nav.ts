@@ -1,6 +1,7 @@
 /** Which member tabs a person sees. Everyone: Home, Calendar, Messages, Register, Account. Teams with "Run a team"; Front desk with "Sell tickets"; Facility with "See the facility"; Club with "See the Club tab". */
 import { managedTeams } from "./queries";
-import { can } from "./rbac";
+import type { PermissionKey } from "./permissions";
+import { holdingsOf } from "./rbac";
 
 export type Tab = "home" | "schedule" | "messages" | "register" | "account" | "teams" | "desk" | "facility" | "club";
 
@@ -8,8 +9,12 @@ export const TAB_LABEL: Record<Tab, string> = { home: "Home", schedule: "Calenda
 // The Calendar tab keeps /schedule: /calendar is the club's public calendar.
 export const TAB_HREF: Record<Tab, string> = { home: "/home", schedule: "/schedule", messages: "/messages", register: "/register", account: "/account", teams: "/teams", desk: "/desk", facility: "/facility", club: "/club" };
 
+/** Runs on every page (the top bar), so it asks for all four permissions in one query, and looks up teams only for people who may run one. */
 export async function tabsFor(personId: string): Promise<Tab[]> {
-  const [club, managed, desk, facility] = await Promise.all([can(personId, "club.view"), managedTeams(personId), can(personId, "tickets.sell"), can(personId, "facility.view")]);
+  const held = await holdingsOf(personId, ["club.view", "tickets.sell", "facility.view", "team.manage"]);
+  const clubWide = (p: PermissionKey) => held.get(p)!.includes(null);
+  const [club, desk, facility] = [clubWide("club.view"), clubWide("tickets.sell"), clubWide("facility.view")];
+  const managed = held.get("team.manage")!.length ? await managedTeams(personId) : [];
   return ["home", "schedule", "messages", "register", "account", ...(managed.length ? ["teams" as const] : []), ...(desk ? ["desk" as const] : []),
     ...(facility ? ["facility" as const] : []), ...(club ? ["club" as const] : [])];
 }
