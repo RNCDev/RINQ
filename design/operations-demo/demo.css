@@ -137,7 +137,8 @@ section[data-scene][hidden] { display: none }
 .shot img { width: 100%; height: auto; background: #fff }
 .shot figcaption { padding: 10px 14px 12px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line) }
 .shot figcaption b { color: var(--ink); font-weight: 600 }
-.pair { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px; padding: 8px; align-items: center; background: var(--sunken) }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 12px; padding: 14px; align-items: center; background: var(--sunken) }
+.pair img { width: auto; max-width: 100%; border-radius: 4px }
 
 /* Mock RINQ screen */
 .screen { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-raised) }
@@ -208,6 +209,7 @@ section[data-scene][hidden] { display: none }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px }
 .tiles .card { display: grid; gap: 8px; align-content: start }
 .tiles q { font-size: 14px; color: var(--bad-ink); quotes: "“" "”" }
+.tiles q.plain { color: var(--ink) }
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; font-size: 14px }

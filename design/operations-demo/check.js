@@ -2,7 +2,8 @@
 // Run with the Playwright MCP tool browser_run_code_unsafe, filename design/operations-demo/check.js.
 // Set BASE to the served folder (python3 -m http.server in design/operations-demo) or a file:// URL.
 async (page) => {
-  const BASE = globalThis.DEMO_BASE || "http://localhost:8765/index.html";
+  const BASE = (globalThis.DEMO_BASE || "http://localhost:8765/index.html") + "?v=" + Date.now();
+  const SHOTS = ".playwright-mcp/demo-"; // gitignored
   const fail = [];
   const errors = [];
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -33,6 +34,8 @@ async (page) => {
       if (v && st.sel !== v) fail.push(`${hash}: selected tab ${st.sel}`);
       if (st.panels !== 1 || !st.playing) fail.push(`${hash}: panels on ${st.panels}, playing ${st.playing}`);
 
+      await waitAnim();
+      await page.screenshot({ path: `${SHOTS}${hash}-before.png`, fullPage: true });
       // Press every action in order, as a viewer would.
       for (const act of ["go", "go2"]) {
         const btn = page.locator(`#${s.id} .panel.on [data-act=${act}]`).first();
@@ -54,7 +57,7 @@ async (page) => {
       if (unshown) fail.push(`${hash}: ${unshown} staged items not fully shown`);
       const wide = await overflow();
       if (wide.length) fail.push(`${hash}: overflows at 1280px: ${wide}`);
-      await page.screenshot({ path: `/private/tmp/claude-501/s/524099823708/scratchpad/demo-${hash}.png`, fullPage: true });
+      await page.screenshot({ path: `${SHOTS}${hash}.png`, fullPage: true });
     }
   }
 

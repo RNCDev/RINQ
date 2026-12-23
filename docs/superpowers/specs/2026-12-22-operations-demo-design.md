@@ -166,6 +166,7 @@ The "Today" side sits on a slightly sunken surface, with the real screenshots in
     - public calendar and ticket sales
     - member Home and timeline
     - house account and monthly invoices, which record card, ACH, cash or check payments
+    - balance aging and the half-season charging pause (Club › Billing)
     - front desk: ticket check-in, walk-ins and voids
     - in-app club feed and messages
     - teams: rosters, RSVP and attendance
