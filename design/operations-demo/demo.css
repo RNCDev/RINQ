@@ -298,8 +298,8 @@ tr.total td { font-weight: 600; border-bottom: 0 }
 .index button:hover { color: var(--link) }
 
 /* Close */
-.cost { opacity: .9; background: var(--sunken); border: 1px dashed var(--border) }
-.cost td.r { font-family: var(--mono); color: var(--muted) }
+.cost { background: var(--sunken) }
+.cost td.r { font-family: var(--mono); white-space: nowrap }
 
 /* Toast */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; background: var(--ink); color: var(--page); padding: 10px 16px; border-radius: 10px; font-size: 14px; transition: .3s var(--ease); pointer-events: none; z-index: 10; max-width: 90vw }
