@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One place to run the rink</title>
+<meta name="claude:search" content="A clickable walkthrough comparing how a skating club keeps its website, schedules, payments and front desk up to date today with doing it in one system, with and without an AI assistant. Each scene has Today, With RINQ and RINQ plus Claude views, with screenshots and animated mock screens. Like a product tour or before-and-after story.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#cover"><img src="img/logo.png" alt="">WSC on RINQ</a>
+    <nav class="rail" aria-label="Scenes"></nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ═══ Cover ═══ -->
+<section id="cover" data-scene data-title="Start" data-views="none">
+  <div class="panel on" data-view="today">
+    <div class="cover">
+      <div class="head">
+        <p class="who">For Lisa Abramowitz and Jon Buehler · about 5 minutes</p>
+        <h1>One place to run the rink.</h1>
+        <p class="lede">Wissahickon keeps the same facts (times, prices, dates, who owes what) in six places today. This is a walk through five ordinary jobs, as they work now, in RINQ, and in RINQ with Claude helping.</p>
+        <div class="row before">
+          <button class="btn primary" data-act="go">Put it in one place</button>
+          <span class="small">or use ← → to move through scenes</span>
+        </div>
+        <div class="row after">
+          <a class="btn primary" href="#s1-today">Start with scene 1</a>
+        </div>
+        <ol class="index"></ol>
+      </div>
+      <div class="stage" aria-label="Today's tools merging into RINQ">
+        <div class="tile" style="--tx:58%;--ty:70%"><b>WordPress</b><span>wissskating.com</span></div>
+        <div class="tile" style="--tx:-58%;--ty:66%"><b>MyWSConnect</b><span>Registration and membership</span></div>
+        <div class="tile" style="--tx:52%;--ty:2%"><b>TeamSnap</b><span>Teams and practices</span></div>
+        <div class="tile" style="--tx:-52%;--ty:-4%"><b>Point of sale</b><span>Pro shop and food</span></div>
+        <div class="tile" style="--tx:58%;--ty:-66%"><b>PayWSC and store</b><span>Everything else</span></div>
+        <div class="tile"><b>LiveBarn</b><span>Video. Stays, and RINQ links to it</span></div>
+        <div class="hub"><div><b>RINQ</b><br><span>One system, one place to change things</span><br><span style="font-size:12px;opacity:.7">Website · registration · teams · payments · front desk</span></div></div>
+      </div>
+    </div>
+    <div class="legend">
+      Every RINQ item in this demo carries one of two labels:
+      <span class="marker ok">In RINQ today</span> works in the RINQ demo now.
+      <span class="marker plan">Planned</span> is designed but not built yet.
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Scene 1: website ═══ -->
+<section id="s1" data-scene data-title="Post a session" hidden>
+  <div class="head">
+    <p class="who">Scene 1 of 5 · Lisa and Jon · the website</p>
+    <h2>Posting the holiday public skate</h2>
+    <p class="lede">Daily public skating, Dec 26 – 31, 12:30 – 2:30 pm, $8 admission and $4 rental. One decision. Here is what it takes to tell everyone.</p>
+  </div>
+  <div class="views" role="tablist"></div>
+
+  <div class="panel today" data-view="today">
+    <p class="guess st">Here's how we think it works today. Tell us what we got wrong.</p>
+    <div class="cols wide-left">
+      <div>
+        <ol class="steps">
+          <li class="st">Design the flyer image with the dates and prices on it <span class="tool">Design tool</span></li>
+          <li class="st">Make the member holiday schedule into a PDF <span class="tool">PDF</span></li>
+          <li class="st">Upload the flyer and the PDF <span class="tool">WordPress</span></li>
+          <li class="st">Edit the holiday page <span class="tool">WordPress</span></li>
+          <li class="st">Update the homepage "What's Hot" card <span class="tool">WordPress</span></li>
+          <li class="st">Check the phone layout, which is edited separately <span class="tool">WordPress</span></li>
+          <li class="st">Set up the sessions if people can book them <span class="tool">MyWSConnect</span></li>
+          <li class="st">Email the members <span class="tool">Email</span></li>
+          <li class="st">Post it on Facebook <span class="tool">Facebook</span></li>
+        </ol>
+        <div class="tally st">
+          <div class="bad"><b>6+</b><span>times the same dates are typed</span></div>
+          <div class="bad"><b>5</b><span>tools to log in to</span></div>
+          <div class="bad"><b>1–2</b><span>people who can do it</span></div>
+        </div>
+      </div>
+      <div class="stack">
+        <figure class="shot st">
+          <div class="bar"><i></i><i></i><i></i><span>wissskating.com · Winter holiday schedules</span></div>
+          <img src="img/holiday-flyers.jpg" alt="Two holiday flyers: club member holiday programming, and added daily public skating December 26 to 31, 12:30 to 2:30 pm, $8 admission, $4 skate rental">
+          <figcaption><b>The times live inside a picture.</b> They can't be searched, read aloud by a screen reader, or added to a calendar, and a change means a new image.</figcaption>
+        </figure>
+        <figure class="shot st">
+          <div class="bar"><i></i><i></i><i></i><span>wissskating.com · homepage, desktop and phone</span></div>
+          <div class="pair">
+            <img src="img/hero-desktop.jpg" alt="Desktop homepage: one of fewer than five skating clubs in the country to own its own facility">
+            <img src="img/hero-phone.jpg" alt="Phone homepage: one of fewer than ten skating clubs in the country to own its own facility">
+          </div>
+          <figcaption><b>The same sentence is kept in two copies.</b> Desktop visitors read "fewer than five" and phone visitors read "fewer than ten". Copies drift apart when each one is edited by hand.</figcaption>
+        </figure>
+        <figure class="shot st">
+          <div class="bar"><i></i><i></i><i></i><span>wissskating.com · Members › Schedules</span></div>
+          <img src="img/schedules-typo.png" alt="Club Schedules page with a button reading Pubic Skating, Lessons and Learn to Play Schedules">
+          <figcaption><b>A typo in a button label</b> ("Pubic Skating"). Easy to miss when every page is hand-built and nothing checks it.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" data-view="rinq">
+    <div class="cols">
+      <div class="screen st">
+        <div class="bar"><b>RINQ</b><span class="small">Club › Website › New session series</span><span class="marker plan">Planned</span></div>
+        <div class="body stack">
+          <div class="form">
+            <div class="field full">Name<span class="v">Winter holiday public skating</span></div>
+            <div class="field">Dates<span class="v">Dec 26 – 31, daily</span></div>
+            <div class="field">Time<span class="v">12:30 – 2:30 pm</span></div>
+            <div class="field">Admission<span class="v">$8</span></div>
+            <div class="field">Skate rental<span class="v">$4</span></div>
+            <div class="field">Members<span class="v">Free</span></div>
+            <div class="field">Capacity<span class="v">200</span></div>
+            <div class="field full">Note<span class="v">Replaces the Saturday 12:45 session on Dec 26. Parties can be booked.</span></div>
+          </div>
+          <div class="row"><button class="btn primary" data-act="go" data-done="Published">Publish</button><span class="small">One form. Everything below fills itself in.</span></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="waiting st">Press Publish to see where it goes.</div>
+        <div class="fan reveal">
+          <div class="card fo"><div class="spread"><h4>Public calendar</h4><span class="marker ok">In RINQ today</span></div><p>Sat Dec 26 – Thu Dec 31 · 12:30 – 2:30 pm · $8 · $4 rental</p></div>
+          <div class="card fo"><div class="spread"><h4>News post</h4><span class="marker ok">In RINQ today</span></div><p>"Winter holiday public skating, December 26–31", with the times as text</p></div>
+          <div class="card fo"><div class="spread"><h4>Ticket sales</h4><span class="marker ok">In RINQ today</span></div><p>Buy at the door or ahead · 200 places each day</p></div>
+          <div class="card fo"><div class="spread"><h4>Member Home</h4><span class="marker ok">In RINQ today</span></div><p>On every member's week, marked free for members</p></div>
+          <div class="card fo"><div class="spread"><h4>Club feed</h4><span class="marker ok">In RINQ today</span></div><p>Posted to the club-wide channel</p></div>
+          <div class="card fo"><div class="spread"><h4>Email and text</h4><span class="marker plan">Planned</span></div><p>To members who choose email or text</p></div>
+          <div class="card fo"><div class="spread"><h4>Facebook</h4><span class="marker plan">Planned</span></div><p>Optional post with the same words</p></div>
+        </div>
+        <div class="tally reveal">
+          <div class="good fo"><b>1</b><span>time the dates are typed</span></div>
+          <div class="good fo"><b>1</b><span>system</span></div>
+          <div class="good fo"><b>0</b><span>PDFs or images to remake</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="small st" style="margin-top:16px">The pages it fills (calendar, news, tickets, member Home, feed) exist in RINQ today. The single form that fills them all is planned.</p>
+  </div>
+
+  <div class="panel" data-view="claude">
+    <div class="cols">
+      <div class="chat st">
+        <div class="bar"><span class="spark">✳</span><b>Claude</b><span class="small">Project: WSC Operations</span><span class="marker plan">Planned</span></div>
+        <div class="msgs">
+          <div class="msg me st"><span class="who">Lisa</span>Add daily public skating Dec 26–31, 12:30–2:30, $8 admission, $4 rentals, and let members know.</div>
+          <div class="msg ai st"><span class="who">Claude</span>Here's the draft. Six sessions on the main rink. Dec 26 is a Saturday, so this replaces the regular 12:45 session that day; nothing else clashes.
+            <div class="draft">
+              <b>Winter holiday public skating</b>
+              <span>Dec 26 – 31 · 12:30 – 2:30 pm · $8 · $4 rental · members free · 200 places</span>
+              <span class="small">Announcement: "Come skate with us over the holidays. We've added an afternoon session every day from December 26 to 31…"</span>
+            </div>
+          </div>
+          <div class="row st hide-on-go"><button class="btn primary" data-act="go">Approve and publish</button><button class="btn" data-toast="Lisa can change any field first. Nothing goes out until she approves.">Edit first</button></div>
+          <div class="reveal"><div class="msg ai fo"><span class="who">Claude</span>Published. It's on the calendar, the news page, tickets and every member's Home, and posted to the club feed. Email and text will follow when RINQ sends them.</div></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card st">
+          <h3>What Claude adds</h3>
+          <p class="small">Lisa writes one sentence. Claude fills in the same RINQ form, checks the calendar for clashes, drafts the announcement, and waits for her to approve. RINQ does the publishing.</p>
+        </div>
+        <div class="fan reveal">
+          <div class="card fo"><div class="spread"><h4>Calendar, news, tickets, Home</h4><span class="marker ok">In RINQ today</span></div><p>Filled from the approved draft</p></div>
+          <div class="card fo"><div class="spread"><h4>Clash check</h4><span class="marker plan">Planned</span></div><p>Dec 26 Saturday session replaced, as the club's rules say</p></div>
+          <div class="card fo"><div class="spread"><h4>Who did it</h4><span class="marker ok">In RINQ today</span></div><p>Logged: asked by Lisa, drafted by Claude, approved by Lisa</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Scene 2: members find their week ═══ -->
+<section id="s2" data-scene data-title="Find the schedule" hidden>
+  <div class="head">
+    <p class="who">Scene 2 of 5 · members, and the coaches who change things</p>
+    <h2>A parent looking for this week's schedule</h2>
+    <p class="lede">Ana Garcia has two skaters: Maya plays U12 hockey and Leo is in group lessons. She wants to know where they need to be this week, and the coach has just moved Tuesday's practice.</p>
+    <p class="small">The Garcias are a made-up family. Sessions and prices are the club's own.</p>
+  </div>
+  <div class="views" role="tablist"></div>
+
+  <div class="panel today" data-view="today">
+    <p class="guess st">Here's how we think it works today. Tell us what we got wrong.</p>
+    <div class="cols">
+      <div class="stack">
+        <h3 class="st">Finding the week</h3>
+        <div class="path st"><span>wissskating.com</span><em>›</em><span>Members (one of about 40 menu links)</span><em>›</em><span>Schedules</span><em>›</em><span>Pick the right button</span><em>›</em><span>Open a PDF</span></div>
+        <p class="st">Then TeamSnap for Maya's practices, and MyWSConnect for Leo's lessons. Three places, three sign-ins, and nothing that puts them on one calendar.</p>
+        <h3 class="st" style="margin-top:12px">When a practice moves</h3>
+        <ol class="steps">
+          <li class="st">Coach posts the change <span class="tool">TeamSnap</span></li>
+          <li class="st">Someone remakes the practice schedule <span class="tool">PDF</span></li>
+          <li class="st">Someone re-uploads it to the site <span class="tool">WordPress</span></li>
+          <li class="st">Families check two places to be sure <span class="tool">TeamSnap + site</span></li>
+        </ol>
+      </div>
+      <div class="stack">
+        <figure class="shot st">
+          <div class="bar"><i></i><i></i><i></i><span>wissskating.com · New to MyWSConnect? Start Here</span></div>
+          <img src="img/quickstart.png" alt="Three links: QuickStart guides for non-members, figure and lessons members, and hockey members">
+          <figcaption><b>Three separate PDF guides</b> to learn the registration system, one per kind of member.</figcaption>
+        </figure>
+        <figure class="shot st">
+          <div class="bar"><i></i><i></i><i></i><span>wissskating.com · Youth hockey practice schedules</span></div>
+          <img src="img/practice-pdf.png" alt="A single link: Click here for the 2026-27 WSC Youth Hockey Club Season Practice Schedule">
+          <figcaption><b>The practice schedule is a PDF link.</b> When a practice moves, the PDF is out of date until someone replaces it.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" data-view="rinq">
+    <div class="cols wide-left">
+      <div class="screen st">
+        <div class="bar"><b>RINQ</b><span class="small">Home · Ana Garcia</span><span class="marker ok">In RINQ today</span></div>
+        <div class="body stack">
+          <div class="spread"><h3>This week, Dec 21 – 27</h3><div class="who-key"><span><i style="background:var(--blue-ink)"></i>Maya</span><span><i style="background:var(--orange-ink)"></i>Leo</span><span><i style="background:var(--teal-ink)"></i>Family</span></div></div>
+          <div class="week">
+            <div class="hours"><span></span><div><span>6 am</span><span>10 am</span><span>2 pm</span><span>6 pm</span><span>10 pm</span></div></div>
+            <div class="day"><span>Mon 21</span><div class="lane"><div class="blk maya" style="left:75%;width:6.25%">U12</div></div></div>
+            <div class="day today"><span>Tue 22</span><div class="lane"><div class="nowline" style="left:60.4%"></div><div class="blk maya moves" style="left:71.875%;width:6.25%">U12</div></div></div>
+            <div class="day"><span>Wed 23</span><div class="lane"><div class="blk leo" style="left:25%;width:9.4%">Club</div></div></div>
+            <div class="day"><span>Thu 24</span><div class="lane"></div></div>
+            <div class="day"><span>Fri 25</span><div class="lane"></div></div>
+            <div class="day"><span>Sat 26</span><div class="lane"><div class="blk fam" style="left:40.6%;width:12.5%">Skate</div></div></div>
+            <div class="day"><span>Sun 27</span><div class="lane"><div class="blk maya" style="left:18.75%;width:7.8%">Game</div></div></div>
+          </div>
+          <div class="row hide-on-go"><button class="btn" data-act="go">Coach Wally moves Tuesday's practice to 6:15</button><span class="marker plan">Planned</span></div>
+          <div class="reveal">
+            <div class="notice fo">
+              <span><b>U12 practice moved:</b> Tue Dec 22, now 6:15 – 7:15 pm (was 5:30). Is Maya going?</span>
+              <div class="row"><button class="btn primary" data-toast="Answer saved. Coach Wally sees who's coming.">Going</button><button class="btn" data-toast="Answer saved. Coach Wally sees who's coming.">Not going</button><span class="marker ok">In RINQ today</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card st"><h3>One sign-in, one week</h3><p class="small">Every child's practices, lessons, games and the family's public skates, on one timeline, with a red line at now.</p></div>
+        <div class="card st"><div class="spread"><h3>Practice changes</h3><span class="marker plan">Planned</span></div><p class="small">A coach or program head moves a session in RINQ. It updates every family's timeline at once. No PDF to remake.</p></div>
+        <div class="card st"><div class="spread"><h3>Going or not</h3><span class="marker ok">In RINQ today</span></div><p class="small">Families answer in one tap. Coaches see who's coming and take attendance. This is the TeamSnap job, done where the schedule already lives.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" data-view="claude">
+    <div class="cols">
+      <div class="chat st">
+        <div class="bar"><span class="spark">✳</span><b>Club assistant</b><span class="small">for members</span><span class="marker plan">Planned</span></div>
+        <div class="msgs">
+          <div class="msg me st"><span class="who">Ana</span>When is Maya's next practice, and is the rink open Dec 31?</div>
+          <div class="msg ai st"><span class="who">Claude</span>Maya's next practice is today, Tue Dec 22, <b>6:15 – 7:15 pm</b>. It moved from 5:30 this afternoon, and you've said she's going.
+            <br><br>Dec 31: yes. Holiday public skating runs 12:30 – 2:30 pm, free for members and $8 for guests, $4 rental.</div>
+          <div class="msg me st"><span class="who">Ana</span>Can Maya bring a friend who isn't a member?</div>
+          <div class="msg ai st"><span class="who">Claude</span>Yes. You can nominate a guest for a specific day; they pay the $8 guest price. Want me to nominate her friend for Dec 31?</div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card st"><h3>Answers from the same data</h3><p class="small">The assistant reads the family's own RINQ schedule and the club's rules (like guest nominations), so the answer is the same one the calendar shows.</p></div>
+        <div class="card st"><h3>And when it can't answer</h3><p class="small">The question goes to Lisa as a message with the conversation attached, so she doesn't have to ask again.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Scene 3: paying ═══ -->
+<section id="s3" data-scene data-title="Pay for things" hidden>
+  <div class="head">
+    <p class="who">Scene 3 of 5 · members and the front office</p>
+    <h2>Paying for things</h2>
+    <p class="lede">Dues, lessons, a birthday party, a pro shop balance. Where does a family pay, and how does Jon know who owes what?</p>
+  </div>
+  <div class="views" role="tablist"></div>
+
+  <div class="panel today" data-view="today">
+    <p class="guess st">Here's how we think it works today. Tell us what we got wrong.</p>
+    <div class="tiles">
+      <div class="card st"><span class="tool">MyWSConnect</span><h3>Membership and programs</h3><p class="small">Dues, lessons, camps and clinics.</p><q>All membership payments, camps and clinics must go through the www.mywsconnect.com registration portal.</q></div>
+      <div class="card st"><span class="tool">PayWSC form</span><h3>Everything else</h3><p class="small">Birthday party, room rental, ice rental, pro shop balance, other.</p><q>For Party/Room rentals, ProShop balances or Non-Membership payments ONLY</q></div>
+      <div class="card st"><span class="tool">Online store</span><h3>Tickets, events, donations</h3><p class="small">Separate pages for selling and for giving.</p><q>Nothing currently available for sale…</q></div>
+      <div class="card st"><span class="tool">Point of sale</span><h3>At the counter</h3><p class="small">Pro shop and food, rung up on its own system.</p></div>
+    </div>
+    <div class="cols" style="margin-top:20px">
+      <figure class="shot st">
+        <div class="bar"><i></i><i></i><i></i><span>wissskating.com · PayWSC</span></div>
+        <img src="img/paywsc.png" alt="Payment form headed by a notice that membership payments must go through MyWSConnect, with reasons: birthday party, room rental, ice rental, pro shop balance, other">
+        <figcaption><b>Each payment page warns you off the others.</b> A family can owe money in more than one place at once, and nobody sees one total.</figcaption>
+      </figure>
+      <figure class="shot st">
+        <div class="bar"><i></i><i></i><i></i><span>wissskating.com · Tickets/Events/Donations</span></div>
+        <img src="img/store.png" alt="Store page reading Nothing currently available for sale, with two donation cards">
+        <figcaption><b>The store is its own system</b>, kept up separately from the calendar and from registration.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="panel" data-view="rinq">
+    <div class="cols wide-left">
+      <div class="screen st">
+        <div class="bar"><b>RINQ</b><span class="small">Account · Garcia household · December invoice</span><span class="marker ok">In RINQ today</span></div>
+        <div class="body">
+          <div class="scroll"><table>
+            <thead><tr><th>Date</th><th>Item</th><th class="r">Amount</th></tr></thead>
+            <tbody>
+              <tr><td class="num">Dec 1</td><td>Membership dues, December installment</td><td class="r num">$185.00</td></tr>
+              <tr><td class="num">Dec 5</td><td>Guest pass, public skate (Maya's friend)</td><td class="r num">$8.00</td></tr>
+              <tr><td class="num">Dec 12</td><td>Ice rental, 1 hour, family hockey</td><td class="r num">$60.00</td></tr>
+              <tr><td class="num">Dec 19</td><td>Birthday party room deposit</td><td class="r num">$300.00</td></tr>
+              <tr><td class="num">Dec 20</td><td>Pro shop: skate sharpening × 2 <span class="marker plan">Planned</span></td><td class="r num">$24.00</td></tr>
+              <tr class="total"><td></td><td>Due Jan 10</td><td class="r num">$577.00</td></tr>
+            </tbody>
+          </table></div>
+          <div class="row" style="margin-top:14px"><button class="btn primary" data-toast="Online card and bank payment is planned. Today RINQ records payments taken at the desk.">Pay by card or bank</button><span class="marker plan">Planned</span></div>
+          <p class="small" style="margin-top:10px">Sample amounts.</p>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card st"><h3>One account per household</h3><p class="small">Everything goes on the family's house account and one monthly invoice. One total, one due date.</p></div>
+        <div class="card st"><div class="spread"><h3>Payments recorded</h3><span class="marker ok">In RINQ today</span></div><p class="small">Card, bank, cash or cheque, recorded against the invoice.</p></div>
+        <div class="card st"><div class="spread"><h3>Paying online</h3><span class="marker plan">Planned</span></div><p class="small">Card and bank payments from the invoice itself.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" data-view="claude">
+    <div class="cols">
+      <div class="chat st">
+        <div class="bar"><span class="spark">✳</span><b>Claude</b><span class="small">Project: WSC Operations</span><span class="marker plan">Planned</span></div>
+        <div class="msgs">
+          <div class="msg me st"><span class="who">Jon</span>Who's more than 60 days past due?</div>
+          <div class="msg ai st"><span class="who">Claude</span>Three households:
+            <div class="scroll"><table style="margin-top:6px">
+              <tr><td>Fenwick</td><td class="r num">$412.50</td><td class="r num">74 days</td></tr>
+              <tr><td>Okafor</td><td class="r num">$186.00</td><td class="r num">63 days</td></tr>
+              <tr><td>Lindqvist</td><td class="r num">$95.00</td><td class="r num">61 days</td></tr>
+            </table></div>
+            Club rule: no balance stays unpaid more than half a season. Fenwick reaches that on Jan 14, when charging to the account pauses. I've drafted a friendly reminder for each.
+          </div>
+          <div class="row st hide-on-go"><button class="btn primary" data-act="go">Approve and send 3 reminders</button></div>
+          <div class="reveal"><div class="msg ai fo"><span class="who">Claude</span>Sent. I'll tell you if any of them pay or reply.</div></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card st"><h3>From question to action</h3><p class="small">Jon doesn't run a report and write three emails. He asks, checks the list and the drafts, and approves.</p></div>
+        <div class="card st"><div class="spread"><h3>Aging and the pause rule</h3><span class="marker plan">Planned</span></div><p class="small">RINQ tracks how long each balance is open and pauses charging when the club's limit is reached.</p></div>
+        <p class="small st">Households are made up.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Scene 4: front desk and the books ═══ -->
+<section id="s4" data-scene data-title="Desk and books" hidden>
+  <div class="head">
+    <p class="who">Scene 4 of 5 · Jon · the front desk and QuickBooks</p>
+    <h2>The front desk and the books</h2>
+    <p class="lede">The point of sale rings up the pro shop and food. Each month Jon moves those sales into QuickBooks by hand.</p>
+  </div>
+  <div class="views" role="tablist"></div>
+
+  <div class="panel today" data-view="today">
+    <p class="guess st">Here's how we think it works today. Tell us what we got wrong.</p>
+    <div class="cols">
+      <ol class="flow">
+        <li class="st"><span class="dot">1</span><b>Sale at the counter.</b> Pro shop or food, on the point of sale. <span class="tool">Point of sale</span></li>
+        <li class="st"><span class="dot">2</span><b>Month end.</b> Export the month's sales report. <span class="tool">Point of sale</span></li>
+        <li class="st hand"><span class="dot">3</span><b>Jon retypes the totals</b> into QuickBooks. <span class="tool">QuickBooks</span></li>
+        <li class="st hand"><span class="dot">4</span><b>Jon reconciles</b> against the bank deposits, and does the same for registration, PayWSC and store money. <span class="tool">QuickBooks</span></li>
+      </ol>
+      <div class="stack">
+        <div class="tally st">
+          <div class="bad"><b>4</b><span>systems taking money</span></div>
+          <div class="bad"><b>2×</b><span>every number is typed</span></div>
+        </div>
+        <div class="card st"><h3>Every month</h3><p class="small">One more export, one more re-entry, one more place for a typo to hide until the bank statement doesn't match.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" data-view="rinq">
+    <div class="cols wide-left">
+      <div class="screen st">
+        <div class="bar"><b>RINQ</b><span class="small">Club › Accounting › November 2026</span><span class="marker ok">In RINQ today</span></div>
+        <div class="body stack">
+          <div class="scroll"><table>
+            <thead><tr><th>Account</th><th class="r">Debit</th><th class="r">Credit</th></tr></thead>
+            <tbody>
+              <tr><td>Undeposited funds (desk cash and cheques)</td><td class="r num">$1,240.00</td><td></td></tr>
+              <tr><td>Accounts receivable (house accounts)</td><td class="r num">$18,615.00</td><td></td></tr>
+              <tr><td>Public skating revenue</td><td></td><td class="r num">$2,312.00</td></tr>
+              <tr><td>Membership and program revenue</td><td></td><td class="r num">$17,543.00</td></tr>
+            </tbody>
+          </table></div>
+          <div class="row"><button class="btn primary" data-toast="In RINQ this downloads the journal file that QuickBooks imports.">Download for QuickBooks</button><span class="small num">WSC-2026-11-journal.csv</span></div>
+          <p class="small">Sample amounts.</p>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card st"><div class="spread"><h3>Tickets at the desk</h3><span class="marker ok">In RINQ today</span></div><p class="small">Check-in, walk-ins and voids, straight onto the books.</p></div>
+        <div class="card st"><div class="spread"><h3>House accounts and payments</h3><span class="marker ok">In RINQ today</span></div><p class="small">Into the same monthly file, no retyping.</p></div>
+        <div class="card st"><div class="spread"><h3>Pro shop and food</h3><span class="marker plan">Planned</span></div><p class="small">Rung up at the same desk, charged to the account or paid on the spot.</p></div>
+        <p class="st" style="font-size:18px">Tickets work today. The pro shop and food come next, into the same file.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" data-view="claude">
+    <div class="cols">
+      <div class="chat st">
+        <div class="bar"><span class="spark">✳</span><b>Claude</b><span class="small">Project: WSC Operations</span><span class="marker plan">Planned</span></div>
+        <div class="msgs">
+          <div class="msg me st"><span class="who">Jon</span>Get November ready for QuickBooks.</div>
+          <div class="msg ai st"><span class="who">Claude</span>November is ready: 214 lines that balance. Two things to look at first:
+            <ul><li>A walk-in on Nov 14 was voided after the cash drawer closed.</li><li>The Okafor household has a $40 credit that hasn't been used.</li></ul>
+          </div>
+          <div class="row st hide-on-go"><button class="btn primary" data-act="go">Looks right. Make the file</button></div>
+          <div class="reveal"><div class="msg ai fo"><span class="who">Claude</span>Done. The file is in Accounting › November, ready to import into QuickBooks.</div></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card st"><h3>Closing the month</h3><p class="small">Claude reads the same journal RINQ builds and points out what a careful bookkeeper would ask about. Jon decides.</p></div>
+        <p class="small st">Sample figures.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Scene 5: multi-player ═══ -->
+<section id="s5" data-scene data-title="The whole team" hidden>
+  <div class="head">
+    <p class="who">Scene 5 of 5 · Lisa, Jon, Wally, Xavier and the board</p>
+    <h2>The whole team at once</h2>
+    <p class="lede">A busy holiday week. Four people each need to change something. What decides how fast it happens?</p>
+  </div>
+  <div class="views" role="tablist"></div>
+
+  <div class="panel today" data-view="today">
+    <p class="guess st">Here's how we think it works today. Tell us what we got wrong.</p>
+    <div class="funnel">
+      <div class="stack">
+        <div class="req st"><b>Lisa</b>Add the holiday skates and open the new lesson series</div>
+        <div class="req st"><b>Wally, Director of Hockey</b>Move two U12 practices</div>
+        <div class="req st"><b>Xavier, Pro Shop</b>Add skate guards at $14</div>
+        <div class="req st"><b>A board member</b>Fix the dates on the golf outing page</div>
+      </div>
+      <div class="arrow st" aria-hidden="true">→</div>
+      <div class="gate st">
+        <h3>Email and texts to whoever holds each login</h3>
+        <div class="w"><span>Website changes</span><em>WordPress login</em></div>
+        <div class="w"><span>Practice changes</span><em>TeamSnap admin</em></div>
+        <div class="w"><span>Registration</span><em>MyWSConnect admin</em></div>
+        <div class="w"><span>New item</span><em>Point of sale</em></div>
+        <p class="small">Each request waits for the one or two people who can make it, and each tool keeps no record of who asked.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" data-view="rinq">
+    <div class="cols wide-left">
+      <div class="screen st">
+        <div class="bar"><b>RINQ</b><span class="small">Club › Roles</span><span class="marker ok">In RINQ today</span></div>
+        <div class="body">
+          <div class="scroll"><table>
+            <thead><tr><th>Person</th><th>Role</th><th>Can change</th></tr></thead>
+            <tbody>
+              <tr><td>Lisa Abramowitz</td><td>Registration & Membership</td><td>Sessions, registration, members</td></tr>
+              <tr><td>Wally Muehlbronner</td><td>Director of Hockey</td><td>Hockey teams, practices, hockey messages</td></tr>
+              <tr><td>Xavier Lofton</td><td>Pro Shop Manager</td><td>Shop items and prices</td></tr>
+              <tr><td>Jon Buehler</td><td>General Manager</td><td>Everything, and approvals</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card st"><h3>Everyone does their own part</h3><p class="small">Each person signs in as themselves. Their role decides what they can change, so nobody waits on a shared login.</p></div>
+        <div class="card st"><div class="spread"><h3>Audit log</h3><span class="marker ok">In RINQ today</span></div>
+          <div class="audit" style="margin-top:8px">
+            <div>Dec 22 10:04 · <b>Lisa</b> added Winter holiday public skating</div>
+            <div>Dec 22 10:31 · <b>Wally</b> moved U12 practice, Tue</div>
+            <div>Dec 22 11:02 · <b>Xavier</b> added Skate guards, $14</div>
+          </div>
+        </div>
+        <p class="small st">Shop items in RINQ are planned; roles and the log are in RINQ today.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" data-view="claude">
+    <div class="project st">
+      <aside>
+        <div class="row"><span class="spark">✳</span><b>WSC Operations</b></div>
+        <span class="marker plan">Planned</span>
+        <span class="small">Shared project. Everyone starts from the same club knowledge:</span>
+        <ul><li>Club policies and guest rules</li><li>2026–27 calendar plan</li><li>Price list</li><li>Board decisions</li><li>How-tos</li><li>Connected: RINQ</li></ul>
+      </aside>
+      <div>
+        <p class="small">Four chats at the same time. Claude acts only within each person's role.</p>
+        <div class="lanes">
+          <div class="lane-c st"><header><span class="av l">LA</span><b>Lisa</b><small>Registration</small></header><div class="msgs">
+            <div class="msg me">Add holiday skates Dec 26–31 and open Winter II lessons.</div>
+            <div class="res ok">✓ Published · registration open</div></div></div>
+          <div class="lane-c st"><header><span class="av w">WM</span><b>Wally</b><small>Hockey</small></header><div class="msgs">
+            <div class="msg me">Move U12 Tuesday to 6:15.</div>
+            <div class="res ok">✓ Done · 14 families told</div>
+            <div class="msg me">And drop public skate to $6.</div>
+            <div class="res wait">→ Prices are Jon's call. Sent to him.</div></div></div>
+          <div class="lane-c st"><header><span class="av x">XL</span><b>Xavier</b><small>Pro shop</small></header><div class="msgs">
+            <div class="msg me">Add skate guards, $14, 20 in stock.</div>
+            <div class="res ok">✓ In the shop</div></div></div>
+          <div class="lane-c st"><header><span class="av j">JB</span><b>Jon</b><small>General Manager</small></header><div class="msgs">
+            <span class="small">Waiting for you (3)</span>
+            <div class="queue">
+              <div><span>Public skate $8 → $6 (Wally)</span><em class="hide-on-go2">Waiting</em><em class="after2 bad">Kept at $8</em></div>
+              <div><span>Refund $40, Okafor</span><em class="hide-on-go2">Waiting</em><em class="after2">Approved</em></div>
+              <div><span>November books</span><em class="hide-on-go2">Waiting</em><em class="after2">Approved</em></div>
+            </div>
+            <button class="btn primary hide-on-go2" data-act="go2">Review and approve</button>
+            <div class="reveal2"><div class="res ok fo2">✓ Approved 2. Kept public skate at $8 and told Wally why.</div></div>
+          </div></div>
+        </div>
+        <div class="card st"><h3>Who did what</h3>
+          <div class="audit" style="margin-top:6px">
+            <div>10:04 · <b>Lisa</b> asked · Claude published holiday skates · approved by Lisa</div>
+            <div>10:31 · <b>Wally</b> asked · Claude moved U12 Tue · within his role</div>
+            <div>10:33 · <b>Wally</b> asked for a price change · routed to Jon</div>
+            <div>11:02 · <b>Xavier</b> asked · Claude added skate guards · within his role</div>
+          </div>
+        </div>
+        <div class="card st"><div class="spread"><h3>Members are part of it too</h3><span class="marker plan">Planned</span></div><p class="small">A parent asks the member assistant whether a friend can skate Saturday. It answers from the guest rules. A question it can't answer goes to Lisa, with the conversation attached.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Close ═══ -->
+<section id="close" data-scene data-title="What changes" data-views="none" hidden>
+  <div class="panel on" data-view="today">
+    <div class="head">
+      <p class="who">Summing up</p>
+      <h2>What changes for Lisa and Jon</h2>
+      <p class="lede">The same jobs, done once, by the person who owns them, in one system.</p>
+    </div>
+    <div class="card st" style="margin-top:28px">
+      <div class="scroll"><table>
+        <thead><tr><th>Job</th><th>Today</th><th>With RINQ</th><th>Who can make the change</th></tr></thead>
+        <tbody>
+          <tr><td>Post a holiday session</td><td>9 steps, 5 tools</td><td>1 form, or 1 sentence to Claude</td><td>Lisa or Jon, not only the website login holder</td></tr>
+          <tr><td>Find this week's schedule</td><td>3 places, PDFs</td><td>1 Home, 1 sign-in</td><td>Coaches change practices themselves</td></tr>
+          <tr><td>Pay for things</td><td>4 places to pay</td><td>1 house account, 1 invoice</td><td>Jon sees every balance in one list</td></tr>
+          <tr><td>Close the month</td><td>Export and retype</td><td>1 file for QuickBooks</td><td>Jon, with nothing to re-enter</td></tr>
+          <tr><td>A busy week</td><td>Requests wait on logins</td><td>Everyone at once, by role</td><td>Anyone whose role allows it; Jon approves the rest</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small" style="margin-top:12px">Some of these are planned rather than built; each scene labels which.</p>
+    </div>
+    <div class="cols" style="margin-top:24px">
+      <div class="card cost st">
+        <div class="spread"><h3>Coming next: the cost side</h3><span class="small">Figures to fill in</span></div>
+        <div class="scroll"><table style="margin-top:10px">
+          <tbody>
+            <tr><td>TeamSnap</td><td class="r">$ —</td></tr>
+            <tr><td>MyWSConnect</td><td class="r">$ —</td></tr>
+            <tr><td>WordPress: hosting, theme, designer time</td><td class="r">$ —</td></tr>
+            <tr><td>Point of sale</td><td class="r">$ —</td></tr>
+            <tr><td>LiveBarn (stays; RINQ links to it)</td><td class="r">$ —</td></tr>
+            <tr class="total"><td>RINQ</td><td class="r">$ —</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="card st">
+        <h3>Did we get today right?</h3>
+        <p class="small">Every "Today" view is our best guess from the public website. The steps, the tools and who does what are what we most want Lisa and Jon to correct.</p>
+        <div class="legend" style="margin-top:14px"><span class="marker ok">In RINQ today</span><span class="marker plan">Planned</span></div>
+        <div class="row" style="margin-top:16px"><a class="btn" href="#cover">Back to the start</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<div class="toast" role="status" aria-live="polite"></div>
+<script src="demo.js"></script>
+</body>
+</html>
